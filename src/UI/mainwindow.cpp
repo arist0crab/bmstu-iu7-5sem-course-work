@@ -205,7 +205,7 @@ QWidget *vectorField(QVBoxLayout *layout, const QString &title, const QStringLis
     for (int i = 0; i < 3; ++i)
     {
         auto input = number(row, minimum, maximum, step, decimals);
-        input->setPrefix(axes[i] + " ");
+        input->setPrefix(axes[i] + ": ");
         input->setAccessibleName(title + " " + axes[i]);
         input->setMinimumWidth(65);
         horizontal->addWidget(input, 1);
