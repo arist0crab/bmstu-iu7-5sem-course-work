@@ -1,0 +1,21 @@
+#pragma once
+
+#include <memory>
+#include "BaseVisitor.hpp"
+#include "BaseCameraImplementation.hpp"
+#include "BaseDrawer.hpp"
+
+
+class DrawVisitor : public BaseVisitor
+{
+    public:
+        DrawVisitor() = default;
+        virtual ~DrawVisitor() override = default;
+
+        void setCamera(std::shared_ptr<BaseCameraImplementation> camera) { m_camera = camera; }
+        void setDrawer(std::shared_ptr<BaseDrawer> drawer) { m_drawer = drawer; }
+
+    protected:
+        std::shared_ptr<BaseCameraImplementation> m_camera;
+        std::shared_ptr<BaseDrawer> m_drawer;
+};

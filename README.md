@@ -1,1 +1,0 @@
-# bmstu-iu7-5sem-course-work
