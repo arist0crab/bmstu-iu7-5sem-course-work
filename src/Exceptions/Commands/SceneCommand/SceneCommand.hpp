@@ -30,14 +30,11 @@ class InitSceneCommand : public SceneCommand
 class DrawSceneCommand : public SceneCommand
 {
     public:
-        DrawSceneCommand();
-        virtual ~DrawSceneCommand() override = default;
-
+        explicit DrawSceneCommand(bool interactive = false) : m_interactive(interactive) {}
         void execute() override;
 
     private:
-        using Action = void (DrawManager::*)();
-        Action m_action;
+        bool m_interactive;
 }; 
 
 class ClearSceneCommand : public SceneCommand

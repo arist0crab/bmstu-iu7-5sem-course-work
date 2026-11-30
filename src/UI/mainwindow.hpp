@@ -10,7 +10,6 @@
 #include "PrimitiveModel.hpp"
 
 class QCheckBox;
-class QComboBox;
 class QDoubleSpinBox;
 class QGraphicsScene;
 class QGraphicsView;
@@ -41,7 +40,6 @@ private:
     void updateList(int selectedRow);
     void showSelection();
     void updateGeometryFields();
-    void updateMaterialPreset(double roughness);
     std::shared_ptr<PrimitiveModel> selectedPrimitive() const;
     void applyObject();
     void drawScene();
@@ -68,17 +66,16 @@ private:
     QLabel *m_widthLabel = nullptr;
     QWidget *m_depthRow = nullptr;
     QWidget *m_heightRow = nullptr;
-    QWidget *m_sidesRow = nullptr;
+    QWidget *m_faceCountRow = nullptr;
     QWidget *m_angleModeRow = nullptr;
     QWidget *m_slopeRow = nullptr;
-    QLabel *m_faces = nullptr;
+    QLabel *m_baseInfo = nullptr;
     QDoubleSpinBox *m_width = nullptr;
     QDoubleSpinBox *m_depth = nullptr;
     QDoubleSpinBox *m_height = nullptr;
     QDoubleSpinBox *m_slope = nullptr;
-    QSpinBox *m_sides = nullptr;
+    QSpinBox *m_faceCount = nullptr;
     QCheckBox *m_angleMode = nullptr;
-    QComboBox *m_finish = nullptr;
     QDoubleSpinBox *m_roughness = nullptr;
     VectorFields m_objectPosition{}, m_objectRotation{}, m_reflection{};
 };

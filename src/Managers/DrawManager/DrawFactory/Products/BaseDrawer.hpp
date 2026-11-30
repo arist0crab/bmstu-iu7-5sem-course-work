@@ -19,4 +19,5 @@ class BaseDrawer
         virtual void drawLine(const double x1, const double y1, const double x2, const double y2) = 0;
 
         virtual void present(const RasterFrame &) {}
+        virtual void presentLines() {}
 };

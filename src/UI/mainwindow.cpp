@@ -7,7 +7,6 @@
 #include "SceneCommand.hpp"
 
 #include <QCheckBox>
-#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFrame>
@@ -34,7 +33,6 @@
 namespace
 {
 const std::array<QString, 4> names{"Куб", "Параллелепипед", "Пирамида", "Призма"};
-constexpr std::array<double, 3> roughnessPresets{1.0, 0.48, 0.16};
 const std::array<Spectrum, 4> primitiveColors{
     Spectrum{0.31, 0.77, 0.73}, Spectrum{0.45, 0.62, 0.93},
     Spectrum{0.96, 0.60, 0.34}, Spectrum{0.70, 0.57, 0.95}};
@@ -56,7 +54,7 @@ QPushButton {
     border-radius: 7px; padding: 7px 9px; min-height: 19px;
 }
 QPushButton:hover { background: #304756; border-color: #6d9d9e; }
-QPushButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QListWidget:focus { border: 1px solid #8bdfcd; }
+QPushButton:focus, QAbstractSpinBox:focus, QListWidget:focus { border: 1px solid #8bdfcd; }
 QPushButton:disabled { color: #788a9d; background: #1d2834; border-color: #2b3946; }
 QPushButton#primary { background: #8bdfcd; color: #10231f; font-weight: 700; border-color: #8bdfcd; }
 QPushButton#primary:hover { background: #abecdf; }
@@ -68,7 +66,7 @@ QListWidget::item:selected { background: #315358; color: #f0fffc; }
 QTabWidget::pane { border: 0; border-top: 1px solid #334552; }
 QTabBar::tab { padding: 9px 11px; color: #aebfcf; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { color: #a5eadb; border-bottom: 2px solid #8bdfcd; }
-QAbstractSpinBox, QComboBox {
+QAbstractSpinBox {
     background: #111c26; border: 1px solid #35495b; border-radius: 5px;
     padding: 4px; min-height: 20px; selection-background-color: #315358;
 }
@@ -80,7 +78,6 @@ QAbstractSpinBox::up-button { subcontrol-position: top right; margin: 1px 1px 0 
 QAbstractSpinBox::down-button { subcontrol-position: bottom right; margin: 0 1px 1px 0; border-bottom-right-radius: 4px; }
 QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: #365466; }
 QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow { image: none; }
-QComboBox QAbstractItemView { color: #e8edf3; background: #18222d; selection-background-color: #315358; }
 QScrollArea { background: transparent; border: 0; }
 QScrollBar:vertical { width: 8px; background: transparent; }
 QScrollBar::handle:vertical { border-radius: 3px; background: #41586b; min-height: 24px; }
@@ -101,6 +98,7 @@ public:
         setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setAlignment(Qt::AlignLeft | Qt::AlignTop);
         setRenderHint(QPainter::Antialiasing, true);
+        setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
     }
 
 protected:
@@ -290,9 +288,10 @@ QIcon shapeIcon(PrimitiveKind kind, const Spectrum &color)
         polygon({{19, 27}, {16, 5}, {28, 20}}, 88);
         break;
     case PrimitiveKind::Prism:
-        polygon({{8, 8}, {16, 5}, {25, 8}, {27, 12}, {18, 16}, {9, 13}}, 88);
-        polygon({{9, 13}, {18, 16}, {15, 27}, {6, 24}}, 35);
-        polygon({{18, 16}, {27, 12}, {24, 23}, {15, 27}}, 65);
+        polygon({{5, 9}, {10.5, 14}, {10.5, 27}, {5, 22}}, 32);
+        polygon({{10.5, 14}, {21.5, 14}, {21.5, 27}, {10.5, 27}}, 50);
+        polygon({{21.5, 14}, {27, 9}, {27, 22}, {21.5, 27}}, 75);
+        polygon({{5, 9}, {10.5, 4}, {21.5, 4}, {27, 9}, {21.5, 14}, {10.5, 14}}, 102);
         break;
     }
     return QIcon(icon);
@@ -481,9 +480,9 @@ QWidget *MainWindow::buildObjectPanel()
     m_depth = number(m_geometry, 0.2, 20, 0.1, 2);
     m_slope = number(m_geometry, 15, 90, 1, 1);
     m_slope->setObjectName("slope");
-    m_sides = new ArrowSpinBox<QSpinBox>(m_geometry);
-    m_sides->setObjectName("sides");
-    m_sides->setRange(3, 32);
+    m_faceCount = new ArrowSpinBox<QSpinBox>(m_geometry);
+    m_faceCount->setObjectName("faceCount");
+    m_faceCount->setKeyboardTracking(false);
     m_angleMode = new QCheckBox("Задать высоту углом", m_geometry);
     m_angleMode->setObjectName("pyramidByAngle");
     field(geometry, "Ширина", m_width, &m_widthLabel);
@@ -492,9 +491,9 @@ QWidget *MainWindow::buildObjectPanel()
     geometry->addWidget(m_angleModeRow);
     m_heightRow = field(geometry, "Высота", m_height);
     m_slopeRow = field(geometry, "Наклон, °", m_slope);
-    m_sidesRow = field(geometry, "Стороны основания", m_sides);
-    m_faces = label({}, m_geometry, "muted");
-    geometry->addWidget(m_faces);
+    m_faceCountRow = field(geometry, "Число граней", m_faceCount);
+    m_baseInfo = label({}, m_geometry, "muted");
+    geometry->addWidget(m_baseInfo);
     form->addWidget(m_geometry);
 
     section(form, "Размещение");
@@ -506,20 +505,11 @@ QWidget *MainWindow::buildObjectPanel()
     material->setContentsMargins(0, 0, 0, 0);
     material->setSpacing(6);
     section(material, "Материал");
-    m_finish = new QComboBox(m_material);
-    m_finish->setObjectName("finish");
-    m_finish->addItems({"Матовая", "Сатиновая", "Глянцевая", "Своя настройка"});
-    field(material, "Поверхность", m_finish);
     m_roughness = number(m_material, 0.05, 1, 0.05, 2);
     m_roughness->setObjectName("roughness");
     m_roughness->setToolTip("Меньше — яркий и узкий блик. Больше — широкий и слабый блик.");
     field(material, "Шероховатость", m_roughness);
-    connect(m_finish, qOverload<int>(&QComboBox::activated), this, [this](int index) {
-        if (index >= 0 && index < static_cast<int>(roughnessPresets.size()))
-            m_roughness->setValue(roughnessPresets[index]);
-    });
     connect(m_roughness, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double value) {
-        updateMaterialPreset(value);
         const auto primitive = selectedPrimitive();
         if (!primitive)
             return;
@@ -545,7 +535,7 @@ QWidget *MainWindow::buildObjectPanel()
 
     connect(m_apply, &QPushButton::clicked, this, &MainWindow::applyObject);
     connect(m_angleMode, &QCheckBox::toggled, this, &MainWindow::updateGeometryFields);
-    connect(m_sides, qOverload<int>(&QSpinBox::valueChanged), this, &MainWindow::updateGeometryFields);
+    connect(m_faceCount, qOverload<int>(&QSpinBox::valueChanged), this, &MainWindow::updateGeometryFields);
     return contents;
 }
 
@@ -638,6 +628,8 @@ void MainWindow::addPrimitive(PrimitiveKind kind)
         const auto count = m_names.size();
         PrimitiveSettings settings;
         settings.kind = kind;
+        if (kind == PrimitiveKind::Pyramid)
+            settings.sides = 4;
         settings.width = kind == PrimitiveKind::Box ? 3.4 : 2.6;
         settings.depth = kind == PrimitiveKind::Box ? 1.9 : 2.8;
         settings.height = kind == PrimitiveKind::Box ? 1.55 : 2.8;
@@ -696,7 +688,12 @@ void MainWindow::showSelection()
     m_width->setValue(s.width);
     m_height->setValue(s.height);
     m_depth->setValue(s.depth);
-    m_sides->setValue(s.sides);
+    {
+        const QSignalBlocker block(m_faceCount);
+        const int baseCount = s.kind == PrimitiveKind::Pyramid ? 1 : 2;
+        m_faceCount->setRange(3 + baseCount, 32 + baseCount);
+        m_faceCount->setValue(s.sides + baseCount);
+    }
     m_angleMode->setChecked(s.pyramidByAngle);
     updateGeometryFields();
     m_slope->setValue(s.slope);
@@ -704,7 +701,6 @@ void MainWindow::showSelection()
         const QSignalBlocker block(m_roughness);
         m_roughness->setValue(s.material.roughness);
     }
-    updateMaterialPreset(m_roughness->value());
     showSpectrum(m_reflection, s.material.reflection);
 }
 
@@ -718,16 +714,22 @@ void MainWindow::updateGeometryFields()
     const bool prism = kind == PrimitiveKind::Prism;
     const bool cube = kind == PrimitiveKind::Cube;
     const bool useAngle = pyramid && m_angleMode->isChecked();
-    m_widthLabel->setText(cube ? "Ребро" : prism ? "Диаметр основания" : "Ширина");
+    m_widthLabel->setText(cube ? "Ребро" : prism ? "Диаметр основания"
+                                            : pyramid ? "Размер основания" : "Ширина");
+    m_width->setToolTip(pyramid ? "Диаметр вписанной в основание окружности."
+                               : prism ? "Диаметр описанной вокруг основания окружности." : QString{});
     m_depthRow->setVisible(kind == PrimitiveKind::Box);
     m_heightRow->setVisible(!cube && !useAngle);
-    m_sidesRow->setVisible(prism);
+    m_faceCountRow->setVisible(prism || pyramid);
     m_angleModeRow->setVisible(pyramid);
     m_slopeRow->setVisible(prism || useAngle);
     m_slope->setRange(prism ? 35 : 15, prism ? 90 : 85);
     m_slope->setToolTip(prism ? "Угол опорной боковой грани к основанию. 90° — прямая призма."
                              : "Угол между боковой гранью и основанием.");
-    m_faces->setText(QString("Граней: %1").arg(prism ? m_sides->value() + 2 : pyramid ? 5 : 6));
+    if (prism || pyramid)
+        m_baseInfo->setText(QString("Стороны основания: %1").arg(m_faceCount->value() - (pyramid ? 1 : 2)));
+    else
+        m_baseInfo->setText("Граней: 6");
 }
 
 void MainWindow::applyObject()
@@ -741,7 +743,8 @@ void MainWindow::applyObject()
         s.width = m_width->value();
         s.height = m_height->value();
         s.depth = m_depth->value();
-        s.sides = m_sides->value();
+        if (s.kind == PrimitiveKind::Pyramid || s.kind == PrimitiveKind::Prism)
+            s.sides = m_faceCount->value() - (s.kind == PrimitiveKind::Pyramid ? 1 : 2);
         s.slope = m_slope->value();
         s.pyramidByAngle = m_angleMode->isChecked();
         s.position = vectorValue(m_objectPosition);
@@ -763,13 +766,6 @@ std::shared_ptr<PrimitiveModel> MainWindow::selectedPrimitive() const
         ManagerSolution::getManager<SceneManager>()->getObject(row));
 }
 
-void MainWindow::updateMaterialPreset(double roughness)
-{
-    const auto preset = std::find_if(roughnessPresets.begin(), roughnessPresets.end(),
-                                     [roughness](double value) { return std::abs(value - roughness) < EPS; });
-    m_finish->setCurrentIndex(static_cast<int>(preset - roughnessPresets.begin()));
-}
-
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (!m_redraw || watched != m_view->viewport())
@@ -782,6 +778,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     {
         m_dragPosition.reset();
         m_view->viewport()->setCursor(Qt::OpenHandCursor);
+        m_redraw->start(0);
     }
 
     if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease ||
@@ -818,6 +815,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         {
             m_dragPosition.reset();
             m_view->viewport()->setCursor(Qt::OpenHandCursor);
+            m_redraw->start(0);
             return true;
         }
     }
@@ -829,7 +827,7 @@ void MainWindow::drawScene()
 {
     const auto area = m_view->viewport()->size();
     m_scene->setSceneRect(0, 0, area.width(), area.height());
-    m_facade.execute(std::make_shared<DrawSceneCommand>());
+    m_facade.execute(std::make_shared<DrawSceneCommand>(m_dragPosition.has_value()));
 }
 
 void MainWindow::runAction(const std::function<void()> &action)

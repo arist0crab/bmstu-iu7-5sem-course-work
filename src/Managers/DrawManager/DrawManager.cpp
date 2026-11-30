@@ -20,9 +20,10 @@ void DrawManager::draw(std::shared_ptr<DrawVisitor> visitor)
     const auto scene = ManagerSolution::getManager<SceneManager>();
     visitor->setCompositionTransform(scene->compositionTransform());
     scene->accept(visitor);
+    visitor->presentFrame();
 }
 
-void DrawManager::drawScene()
+void DrawManager::drawScene(bool interactive)
 {
     if (!m_drawer || !m_drawer->getWidth() || !m_drawer->getHeight() ||
         !ManagerSolution::getManager<CameraManager>()->getActiveCamera())
@@ -34,10 +35,9 @@ void DrawManager::drawScene()
     }
     const auto scene = ManagerSolution::getManager<SceneManager>();
     const auto width = m_drawer->getWidth(), height = m_drawer->getHeight();
-    // Bound the extra samples on large displays while retaining a shared Z-buffer.
-    const double scale = std::clamp(std::sqrt(12'000'000.0 / (width * height)), 1.0, 2.0);
-    auto visitor = std::make_shared<DrawSurfaceVisitor>(std::lround(width * scale),
-                                                        std::lround(height * scale), scene->light());
-    draw(visitor);
-    m_drawer->present(visitor->frame());
+    // Keep dragging responsive. Use more samples when the composition comes to rest.
+    const auto sampleLimit = interactive ? 2.0 : 4.0;
+    const double scale = std::clamp(std::sqrt(16'000'000.0 / (width * height)), 1.0, sampleLimit);
+    draw(std::make_shared<DrawSurfaceVisitor>(std::lround(width * scale),
+                                             std::lround(height * scale), scene->light()));
 }

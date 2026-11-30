@@ -18,11 +18,11 @@ void checkRange(double value, double minimum, double maximum)
 }
 
 void addRing(SurfaceStructure &mesh, int count, double width, double depth,
-             double y, const Vertex &offset)
+             double y, const Vertex &offset, double phase = 0)
 {
     for (int i = 0; i < count; ++i)
     {
-        const double angle = 2 * std::numbers::pi * i / count;
+        const double angle = phase + 2 * std::numbers::pi * i / count;
         mesh.addVertex(Vertex(offset.X() + width * std::cos(angle), y, offset.Z() + depth * std::sin(angle)));
     }
 }
@@ -111,12 +111,12 @@ std::shared_ptr<PrimitiveModel> PrimitiveBuilder::build(const PrimitiveSettings 
     else
         checkRange(height, 0.2, 20);
 
-    size_t sides = 4;
+    if (pyramid || prism)
+        checkRange(s.sides, 3, 32);
+    const size_t sides = pyramid || prism ? static_cast<size_t>(s.sides) : 4;
     if (prism)
     {
-        checkRange(s.sides, 3, 32);
         checkRange(s.slope, 35, 90);
-        sides = static_cast<size_t>(s.sides);
         const double halfShift = s.slope == 90 ? 0 : height / (2 * std::tan(s.slope * radians));
         // Offset perpendicular to the first base edge, whose face defines the slope.
         const double direction = std::numbers::pi / s.sides;
@@ -124,16 +124,21 @@ std::shared_ptr<PrimitiveModel> PrimitiveBuilder::build(const PrimitiveSettings 
         addRing(*mesh, s.sides, width, width, -height / 2, Vertex{} - offset);
         addRing(*mesh, s.sides, width, width,  height / 2, offset);
     }
+    else if (pyramid)
+    {
+        // Width is twice the apothem. For four sides this keeps the original square and angle.
+        const double halfSector = std::numbers::pi / s.sides;
+        const double radius = width / std::cos(halfSector);
+        addRing(*mesh, s.sides, radius, radius, -height / 2, Vertex{}, halfSector - std::numbers::pi);
+        mesh->addVertex(Vertex(0, height / 2, 0));
+    }
     else
     {
-        if (!cube && !pyramid)
+        if (!cube)
             checkRange(s.depth, 0.2, 20);
-        const double depth = cube || pyramid ? width : s.depth / 2;
+        const double depth = cube ? width : s.depth / 2;
         addRectangle(*mesh, width, depth, -height / 2);
-        if (pyramid)
-            mesh->addVertex(Vertex(0, height / 2, 0));
-        else
-            addRectangle(*mesh, width, depth, height / 2);
+        addRectangle(*mesh, width, depth, height / 2);
     }
     addFaces(*mesh, sides, pyramid);
     mesh->transform(Transform::rotate(s.rotation.X() * radians, s.rotation.Y() * radians,

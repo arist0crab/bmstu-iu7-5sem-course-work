@@ -68,6 +68,8 @@ void geometry()
     {
         PrimitiveSettings s;
         s.kind = kind;
+        if (kind == PrimitiveKind::Pyramid)
+            s.sides = 4;
         s.position = Vertex(1, 2, 3);
         const auto model = PrimitiveBuilder::build(s);
         const auto data = mesh(model);
@@ -87,12 +89,31 @@ void geometry()
     s.pyramidByAngle = true;
     s.width = 4;
     s.slope = 45;
-    auto shape = mesh(PrimitiveBuilder::build(s));
-    check(close(shape->localVertices().back().Y() - shape->localVertices()[0].Y(), 2),
-          "pyramid height from face angle");
+    for (int sides = 3; sides <= 32; ++sides)
+    {
+        s.sides = sides;
+        const auto pyramid = mesh(PrimitiveBuilder::build(s));
+        const auto &vertices = pyramid->localVertices();
+        const auto &faces = pyramid->faces();
+        const auto apex = vertices.back();
+        check(vertices.size() == sides + 1 && faces.size() == sides + 1 &&
+              faces.back().size() == sides && pyramid->getEdges().size() == 2 * sides,
+              "pyramid with variable-sided base has wrong topology");
+        check(close(apex.Y() - vertices[0].Y(), 2), "pyramid height from face angle");
+        for (const auto &face : faces)
+        {
+            const auto normal = (vertices[face[1]] - vertices[face[0]])
+                              .cross(vertices[face[2]] - vertices[face[0]]).normalize();
+            check(normal.dot(vertices[face[0]]) > 0, "pyramid winding");
+            if (face.size() == 3 && face.back() == sides)
+                check(close(normal.Y(), std::sqrt(0.5)), "pyramid side angle does not match setting");
+        }
+    }
+    s.sides = 33;
+    rejects([&] { PrimitiveBuilder::build(s); }, "invalid pyramid sides accepted");
     s.kind = PrimitiveKind::Prism;
     s.sides = 9;
-    shape = mesh(PrimitiveBuilder::build(s));
+    const auto shape = mesh(PrimitiveBuilder::build(s));
     const auto &v = shape->localVertices();
     const auto normal = (v[0] - v[1]).cross(v[9] - v[1]).normalize();
     check(shape->faces().size() == 11 && close(std::abs(normal.Y()), std::sqrt(0.5)),
@@ -348,14 +369,19 @@ void interface(QApplication &app)
     library[2]->click();
 
     const QImage original = sceneImage(view);
+    std::set<int> edgeAlpha;
     size_t smoothed = 0;
     for (int y = 0; y < original.height(); ++y)
         for (int x = 0; x < original.width(); ++x)
         {
             const int alpha = qAlpha(original.pixel(x, y));
-            smoothed += alpha > 0 && alpha < 255;
+            if (alpha > 0 && alpha < 255)
+            {
+                ++smoothed;
+                edgeAlpha.insert(alpha);
+            }
         }
-    check(smoothed > 100, "polygon edge lacks fractional pixel coverage");
+    check(smoothed > 100 && edgeAlpha.size() >= 10, "polygon edge lacks high-quality subpixel coverage");
 
     const auto scene = ManagerSolution::getManager<SceneManager>();
     const auto originalCenter = scene->getObject(1)->getCenter();
@@ -382,25 +408,17 @@ void interface(QApplication &app)
           camera->pose().position == originalCamera && scene->light().position == originalLight,
           "drag changed a model's local placement, camera or light");
 
-    const auto sample = qgetenv("CONSTRUCT3D_SCREENSHOT");
-    if (!sample.isEmpty())
-        check(window.grab().save(QString::fromUtf8(sample)), "cannot save screenshot");
-
-    library[3]->click();
-    check(list->count() == 3 && !library[0]->isEnabled(), "figure cap in UI");
-    const auto sides = control<QSpinBox>(window, "sides");
-    spinArrows(sides);
-    sides->setValue(11);
-    const auto finish = control<QComboBox>(window, "finish");
+    check(!window.findChild<QComboBox *>(), "material dropdown still exists");
+    const auto faces = control<QSpinBox>(window, "faceCount");
+    spinArrows(faces);
+    check(faces->value() == 5 && faces->minimum() == 4 && faces->maximum() == 33, "pyramid face count range");
+    faces->setValue(8);
     const auto roughness = control<QDoubleSpinBox>(window, "roughness");
-    finish->setCurrentIndex(2);
-    QMetaObject::invokeMethod(finish, "activated", Q_ARG(int, 2));
-    check(close(roughness->value(), 0.16), "glossy preset not applied to the field");
-    auto current = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(2));
-    check(close(current->settings().material.roughness, 0.16), "preset needs additional apply click");
-    check(current->settings().sides != 11, "material preview applied unrelated draft geometry");
-    roughness->setValue(0.31);
-    check(finish->currentIndex() == 3, "custom roughness not shown in selector");
+    roughness->setValue(0.16);
+    const auto current = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(1));
+    check(close(current->settings().material.roughness, 0.16), "roughness needs additional apply click");
+    check(current->settings().sides == 4 && faces->value() == 8,
+          "roughness preview applied or lost unrelated draft geometry");
     auto apply = [&](const char *action) {
         for (auto button : window.findChildren<QPushButton *>())
             if (button->property("action") == action)
@@ -411,11 +429,55 @@ void interface(QApplication &app)
         throw std::runtime_error("apply action missing");
     };
     apply("applyObject");
-    const auto last = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(2));
-    check(last && last->settings().sides == 11 && close(last->settings().material.roughness, 0.31),
-          "prism editor or roughness not applied");
+    const auto pyramid = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(1));
+    check(pyramid->settings().sides == 7 && mesh(pyramid)->faces().size() == 8,
+          "pyramid editor did not rebuild the base");
+
+    library[3]->click();
+    check(list->count() == 3 && !library[0]->isEnabled(), "figure cap in UI");
+    check(faces->value() == 8 && faces->minimum() == 5 && faces->maximum() == 34, "prism face count range");
+    spinArrows(faces);
+    faces->setValue(13);
+    roughness->setValue(0.31);
+    apply("applyObject");
+    const auto prism = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(2));
+    check(prism && prism->settings().sides == 11 && mesh(prism)->faces().size() == 13 &&
+          close(prism->settings().material.roughness, 0.31), "prism base or roughness not applied");
+
+    const auto sample = qgetenv("CONSTRUCT3D_SCREENSHOT");
+    if (!sample.isEmpty())
+        check(window.grab().save(QString::fromUtf8(sample)), "cannot save screenshot");
+
     control<QCheckBox>(window, "wireframe")->setChecked(true);
-    check(view->scene()->items().size() > 4, "wireframe toggle has no effect");
+    check(view->viewportUpdateMode() == QGraphicsView::FullViewportUpdate, "partial wireframe viewport repaint");
+    const auto frames = view->scene()->items();
+    check(frames.size() == 1, "wireframe is not presented as one frame");
+    auto staticFrame = sceneImage(view);
+    mouseEvent(viewport, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+    for (int step = 1; step <= 8; ++step)
+    {
+        mouseEvent(viewport, QEvent::MouseMove, start + QPoint(step * 9, step * 6), Qt::NoButton, Qt::LeftButton);
+        QTimer::singleShot(40, &ready, &QEventLoop::quit);
+        ready.exec();
+        const auto frame = sceneImage(view);
+        check(frame != staticFrame && view->scene()->items() == frames, "wireframe update did not replace frame in place");
+        size_t strokePixels = 0;
+        for (int y = 0; y < frame.height(); ++y)
+            for (int x = 0; x < frame.width(); ++x)
+            {
+                const auto color = frame.pixel(x, y);
+                if (qAlpha(color) >= 100)
+                {
+                    // Antialiasing and premultiplied-alpha conversion can round the stroke color.
+                    check(std::abs(qRed(color) - 131) <= 8 && std::abs(qGreen(color) - 223) <= 8 &&
+                          std::abs(qBlue(color) - 213) <= 8, "unrelated pixels in rotating wireframe");
+                    ++strokePixels;
+                }
+            }
+        check(strokePixels > 200, "wireframe toggle has no effect");
+        staticFrame = frame;
+    }
+    mouseEvent(viewport, QEvent::MouseButtonRelease, start + QPoint(72, 48), Qt::LeftButton, Qt::NoButton);
     control<QCheckBox>(window, "wireframe")->setChecked(false);
     control<QPushButton>(window, "remove")->click();
     check(list->count() == 2 && library[0]->isEnabled(), "delete does not free slot");

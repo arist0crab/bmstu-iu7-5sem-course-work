@@ -17,7 +17,7 @@ class DrawManager : public BaseManager
 
         void setDrawer(std::shared_ptr<BaseDrawer> drawer);
         void draw(std::shared_ptr<DrawVisitor> visitor);
-        void drawScene();
+        void drawScene(bool interactive = false);
         void setWireframe(bool enabled) noexcept { m_wireframe = enabled; }
 
     private:
