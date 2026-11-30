@@ -28,3 +28,8 @@ void SetLightCommand::execute()
 {
     m_sceneManager->setLight(m_light);
 }
+
+void RotateCompositionCommand::execute()
+{
+    m_sceneManager->rotateComposition(m_pitch, m_yaw);
+}

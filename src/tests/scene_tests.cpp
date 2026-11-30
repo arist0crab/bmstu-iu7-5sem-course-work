@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QGraphicsScene>
@@ -17,6 +18,8 @@
 #include <QGraphicsPixmapItem>
 #include <QGraphicsView>
 #include <QListWidget>
+#include <QMouseEvent>
+#include <QStyleOptionSpinBox>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QStyleFactory>
@@ -187,13 +190,60 @@ void rendering()
     shifted.position = Vertex(0, -4, 6);
     check(render(first, second, shifted) != combined, "point light has no positional effect");
 
-    b.material.finish = SurfaceFinish::Glossy;
-    check(render(first, PrimitiveBuilder::build(b), white) != combined, "finish has no effect");
+    a.width = 5;
+    a.position = Vertex{};
+    a.material.reflection = {0.25, 0.25, 0.25};
+    const std::shared_ptr<PrimitiveModel> noSecond;
+    PointLight front{Vertex(0, 0, 6), {1, 1, 1}, 1.2};
+    const auto sample = [&](double roughness) {
+        a.material.roughness = roughness;
+        return render(PrimitiveBuilder::build(a), noSecond, front);
+    };
+    const auto matte = sample(1.0);
+    const auto satin = sample(0.48);
+    const auto glossy = sample(0.16);
+    const auto redChannel = [](std::uint32_t pixel) { return (pixel >> 16) & 255; };
+    const int middle = 110 * 320 + 160;
+    const int offCenter = middle + 55;
+    check(redChannel(satin[middle]) > redChannel(matte[middle]) + 45, "satin highlight too weak");
+    check(redChannel(glossy[middle]) > redChannel(satin[middle]) + 40, "glossy highlight too weak");
+    check(redChannel(glossy[offCenter]) < redChannel(satin[offCenter]), "roughness does not control highlight width");
+    a.material.roughness = -0.5;
+    rejects([&] { PrimitiveBuilder::build(a); }, "invalid roughness accepted");
 
     b.position = Vertex(0, 0, 16);
     const auto behind = render(PrimitiveBuilder::build(b), std::shared_ptr<PrimitiveModel>{}, white);
     check(std::none_of(behind.begin(), behind.end(), [](auto px) { return px != 0; }), "behind-camera geometry drawn");
     camera->setPose(CameraPose{});
+}
+
+void defaultMaterials()
+{
+    const auto camera = ManagerSolution::getManager<CameraManager>()->getActiveCamera()->getImplementation();
+    const auto sample = [&](double roughness) {
+        PrimitiveSettings settings;
+        settings.material.roughness = roughness;
+        auto visitor = std::make_shared<DrawSurfaceVisitor>(320, 220, PointLight{});
+        visitor->setCamera(camera);
+        PrimitiveBuilder::build(settings)->accept(visitor);
+        return visitor->frame().pixels();
+    };
+    const auto matte = sample(1.0), satin = sample(0.48), glossy = sample(0.16);
+    const auto notablyChanged = [](const auto &a, const auto &b) {
+        size_t count = 0;
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            const int redA = (a[i] >> 16) & 255;
+            const int redB = (b[i] >> 16) & 255;
+            if (std::abs(redA - redB) >= 16)
+                ++count;
+        }
+        return count;
+    };
+    std::cout << "Default materials changed pixels: " << notablyChanged(matte, satin) << ", "
+              << notablyChanged(matte, glossy) << ", " << notablyChanged(satin, glossy) << '\n';
+    check(notablyChanged(matte, satin) > 40 && notablyChanged(matte, glossy) > 40 &&
+          notablyChanged(satin, glossy) > 40, "default camera and light obscure material differences");
 }
 
 void imports()
@@ -233,6 +283,50 @@ T *control(MainWindow &window, const char *name)
     return widget;
 }
 
+void mouseEvent(QWidget *widget, QEvent::Type type, QPoint position, Qt::MouseButton button,
+                Qt::MouseButtons held)
+{
+    QMouseEvent event(type, QPointF(position), QPointF(widget->mapTo(widget->window(), position)),
+                      QPointF(widget->mapToGlobal(position)), button, held, Qt::NoModifier);
+    QApplication::sendEvent(widget, &event);
+}
+
+QImage sceneImage(QGraphicsView *view)
+{
+    for (auto item : view->scene()->items())
+        if (auto pixmap = qgraphicsitem_cast<QGraphicsPixmapItem *>(item))
+            return pixmap->pixmap().toImage().convertToFormat(QImage::Format_ARGB32);
+    throw std::runtime_error("surface frame not displayed");
+}
+
+void spinArrows(QAbstractSpinBox *spin)
+{
+    QStyleOptionSpinBox option;
+    option.initFrom(spin);
+    option.buttonSymbols = QAbstractSpinBox::UpDownArrows;
+    const auto up = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxUp, spin);
+    const auto down = spin->style()->subControlRect(QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxDown, spin);
+    const auto image = spin->grab().toImage();
+    for (const auto rect : {up, down})
+    {
+        const auto center = rect.center();
+        bool lightArrow = false;
+        for (int y = center.y() - 3; y <= center.y() + 3; ++y)
+            for (int x = center.x() - 3; x <= center.x() + 3; ++x)
+                if (qGray(image.pixel(x, y)) > 145)
+                    lightArrow = true;
+        check(lightArrow, "numeric arrow has no visible glyph");
+    }
+
+    const double initial = spin->property("value").toDouble();
+    mouseEvent(spin, QEvent::MouseButtonPress, up.center(), Qt::LeftButton, Qt::LeftButton);
+    mouseEvent(spin, QEvent::MouseButtonRelease, up.center(), Qt::LeftButton, Qt::NoButton);
+    check(spin->property("value").toDouble() > initial, "up arrow did not increment");
+    mouseEvent(spin, QEvent::MouseButtonPress, down.center(), Qt::LeftButton, Qt::LeftButton);
+    mouseEvent(spin, QEvent::MouseButtonRelease, down.center(), Qt::LeftButton, Qt::NoButton);
+    check(close(spin->property("value").toDouble(), initial), "down arrow did not decrement");
+}
+
 void interface(QApplication &app)
 {
     MainWindow window;
@@ -244,16 +338,69 @@ void interface(QApplication &app)
 
     const auto list = control<QListWidget>(window, "objects");
     const auto view = control<QGraphicsView>(window, "sceneView");
-    check(list->count() == 2 && !view->scene()->items().empty(), "example not displayed");
+    check(list->count() == 0, "scene should open empty");
+    check(!window.findChild<QPushButton *>("import") && !window.findChild<QPushButton *>("example"),
+          "obsolete actions still in UI");
+    const auto library = window.findChildren<QPushButton *>("library");
+    check(library.size() == 4, "incomplete library");
+    library[0]->click();
+    spinArrows(control<QDoubleSpinBox>(window, "width"));
+    library[2]->click();
+
+    const QImage original = sceneImage(view);
+    size_t smoothed = 0;
+    for (int y = 0; y < original.height(); ++y)
+        for (int x = 0; x < original.width(); ++x)
+        {
+            const int alpha = qAlpha(original.pixel(x, y));
+            smoothed += alpha > 0 && alpha < 255;
+        }
+    check(smoothed > 100, "polygon edge lacks fractional pixel coverage");
+
+    const auto scene = ManagerSolution::getManager<SceneManager>();
+    const auto originalCenter = scene->getObject(1)->getCenter();
+    const auto camera = ManagerSolution::getManager<CameraManager>();
+    const auto originalCamera = camera->pose().position;
+    const auto originalLight = scene->light().position;
+    auto viewport = view->viewport();
+    const QPoint start = viewport->rect().center();
+    const QPoint end = start + QPoint(-46, 22);
+    mouseEvent(viewport, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+    mouseEvent(viewport, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
+    mouseEvent(viewport, QEvent::MouseButtonRelease, end, Qt::LeftButton, Qt::NoButton);
+    QTimer::singleShot(40, &ready, &QEventLoop::quit);
+    ready.exec();
+    check(sceneImage(view) != original, "drag did not redraw the composition");
+    auto movedCenter = originalCenter;
+    auto origin = Vertex{};
+    movedCenter.transform(scene->compositionTransform());
+    origin.transform(scene->compositionTransform());
+    check(origin == Vertex{} && movedCenter.calculateDistance(originalCenter) > 0.1 &&
+          close(movedCenter.calculateDistance(origin), originalCenter.calculateDistance(origin)),
+          "mouse rotation is not around the origin");
+    check(scene->getObject(1)->getCenter() == originalCenter &&
+          camera->pose().position == originalCamera && scene->light().position == originalLight,
+          "drag changed a model's local placement, camera or light");
+
     const auto sample = qgetenv("CONSTRUCT3D_SCREENSHOT");
     if (!sample.isEmpty())
         check(window.grab().save(QString::fromUtf8(sample)), "cannot save screenshot");
 
-    const auto library = window.findChildren<QPushButton *>("library");
-    check(library.size() == 4, "incomplete library");
     library[3]->click();
     check(list->count() == 3 && !library[0]->isEnabled(), "figure cap in UI");
-    control<QSpinBox>(window, "sides")->setValue(11);
+    const auto sides = control<QSpinBox>(window, "sides");
+    spinArrows(sides);
+    sides->setValue(11);
+    const auto finish = control<QComboBox>(window, "finish");
+    const auto roughness = control<QDoubleSpinBox>(window, "roughness");
+    finish->setCurrentIndex(2);
+    QMetaObject::invokeMethod(finish, "activated", Q_ARG(int, 2));
+    check(close(roughness->value(), 0.16), "glossy preset not applied to the field");
+    auto current = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(2));
+    check(close(current->settings().material.roughness, 0.16), "preset needs additional apply click");
+    check(current->settings().sides != 11, "material preview applied unrelated draft geometry");
+    roughness->setValue(0.31);
+    check(finish->currentIndex() == 3, "custom roughness not shown in selector");
     auto apply = [&](const char *action) {
         for (auto button : window.findChildren<QPushButton *>())
             if (button->property("action") == action)
@@ -264,9 +411,9 @@ void interface(QApplication &app)
         throw std::runtime_error("apply action missing");
     };
     apply("applyObject");
-    const auto scene = ManagerSolution::getManager<SceneManager>();
     const auto last = std::dynamic_pointer_cast<PrimitiveModel>(scene->getObject(2));
-    check(last && last->settings().sides == 11, "prism editor not applied");
+    check(last && last->settings().sides == 11 && close(last->settings().material.roughness, 0.31),
+          "prism editor or roughness not applied");
     control<QCheckBox>(window, "wireframe")->setChecked(true);
     check(view->scene()->items().size() > 4, "wireframe toggle has no effect");
     control<QCheckBox>(window, "wireframe")->setChecked(false);
@@ -288,6 +435,9 @@ void interface(QApplication &app)
     check(static_cast<int>(view->scene()->width()) == view->viewport()->width(), "resize broke projection");
     control<QPushButton>(window, "clearScene")->click();
     check(!list->count() && !control<QPushButton>(window, "remove")->isEnabled(), "clear leaves stale selection");
+    auto resetCenter = originalCenter;
+    resetCenter.transform(scene->compositionTransform());
+    check(resetCenter == originalCenter, "clear does not reset composition rotation");
 }
 }
 
@@ -300,6 +450,7 @@ int main(int argc, char **argv)
         geometry();
         commands();
         rendering();
+        defaultMaterials();
         imports();
         interface(app);
         std::cout << "Geometry, commands, renderer, import and Qt UI passed.\n";

@@ -2,7 +2,6 @@
 
 #include "CameraCommand.hpp"
 #include "DrawManager.hpp"
-#include "LoadCommand.hpp"
 #include "ObjectCommand.hpp"
 #include "QtDrawerFactory.hpp"
 #include "SceneCommand.hpp"
@@ -11,12 +10,14 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QEvent>
-#include <QFileDialog>
-#include <QFileInfo>
 #include <QFrame>
 #include <QGraphicsView>
 #include <QLabel>
 #include <QListWidget>
+#include <QMouseEvent>
+#include <QPainterPath>
+#include <QSpinBox>
+#include <QStyleOptionSpinBox>
 #include <QIcon>
 #include <QPen>
 #include <QPainter>
@@ -29,11 +30,11 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <numbers>
 
 namespace
 {
 const std::array<QString, 4> names{"Куб", "Параллелепипед", "Пирамида", "Призма"};
+constexpr std::array<double, 3> roughnessPresets{1.0, 0.48, 0.16};
 const std::array<Spectrum, 4> primitiveColors{
     Spectrum{0.31, 0.77, 0.73}, Spectrum{0.45, 0.62, 0.93},
     Spectrum{0.96, 0.60, 0.34}, Spectrum{0.70, 0.57, 0.95}};
@@ -71,6 +72,14 @@ QAbstractSpinBox, QComboBox {
     background: #111c26; border: 1px solid #35495b; border-radius: 5px;
     padding: 4px; min-height: 20px; selection-background-color: #315358;
 }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    subcontrol-origin: border; width: 16px; height: 13px;
+    background: #223341; border: 0;
+}
+QAbstractSpinBox::up-button { subcontrol-position: top right; margin: 1px 1px 0 0; border-top-right-radius: 4px; }
+QAbstractSpinBox::down-button { subcontrol-position: bottom right; margin: 0 1px 1px 0; border-bottom-right-radius: 4px; }
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: #365466; }
+QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow { image: none; }
 QComboBox QAbstractItemView { color: #e8edf3; background: #18222d; selection-background-color: #315358; }
 QScrollArea { background: transparent; border: 0; }
 QScrollBar:vertical { width: 8px; background: transparent; }
@@ -126,9 +135,41 @@ void section(QVBoxLayout *layout, const QString &text)
     layout->addWidget(label(text, layout->parentWidget(), "section"));
 }
 
+template<class SpinBox>
+class ArrowSpinBox final : public SpinBox
+{
+public:
+    using SpinBox::SpinBox;
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        SpinBox::paintEvent(event);
+        QStyleOptionSpinBox option;
+        this->initStyleOption(&option);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const auto drawArrow = [&](QStyle::SubControl button, QAbstractSpinBox::StepEnabledFlag step,
+                                   double direction) {
+            const QRect rect = this->style()->subControlRect(QStyle::CC_SpinBox, &option, button, this);
+            const QPointF center = QRectF(rect).center();
+            const auto ink = this->isEnabled() && option.stepEnabled.testFlag(step)
+                ? QColor("#d8eaf2") : QColor("#6b8291");
+            painter.setPen(QPen(ink, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPainterPath arrow;
+            arrow.moveTo(center + QPointF(-2.8, 1.3 * direction));
+            arrow.lineTo(center + QPointF(0, -1.3 * direction));
+            arrow.lineTo(center + QPointF(2.8, 1.3 * direction));
+            painter.drawPath(arrow);
+        };
+        drawArrow(QStyle::SC_SpinBoxUp, QAbstractSpinBox::StepUpEnabled, 1);
+        drawArrow(QStyle::SC_SpinBoxDown, QAbstractSpinBox::StepDownEnabled, -1);
+    }
+};
+
 QDoubleSpinBox *number(QWidget *parent, double minimum, double maximum, double step, int decimals)
 {
-    auto spin = new QDoubleSpinBox(parent);
+    auto spin = new ArrowSpinBox<QDoubleSpinBox>(parent);
     spin->setRange(minimum, maximum);
     spin->setDecimals(decimals);
     spin->setSingleStep(step);
@@ -262,7 +303,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     buildInterface();
     m_facade.execute(std::make_shared<InitSceneCommand>());
-    loadExample();
+    m_facade.execute(std::make_shared<ClearSceneCommand>());
+    updateList(-1);
 }
 
 MainWindow::~MainWindow()
@@ -303,11 +345,8 @@ void MainWindow::buildInterface()
     bar->addWidget(mark);
     bar->addWidget(label("Конструктор композиций", header, "title"));
     bar->addStretch();
-    auto example = new QPushButton("Загрузить пример", header);
-    example->setObjectName("example");
     auto clear = new QPushButton("Очистить сцену", header);
     clear->setObjectName("clearScene");
-    bar->addWidget(example);
     bar->addWidget(clear);
     root->addWidget(header);
 
@@ -334,9 +373,6 @@ void MainWindow::buildInterface()
         m_library[i] = button;
         connect(button, &QPushButton::clicked, this, [this, kind] { addPrimitive(kind); });
     }
-    m_import = new QPushButton("Импорт OBJ / TXT", left);
-    m_import->setObjectName("import");
-    leftLayout->addWidget(m_import);
 
     leftLayout->addSpacing(15);
     auto listHeading = new QHBoxLayout();
@@ -400,8 +436,6 @@ void MainWindow::buildInterface()
     m_redraw = new QTimer(this);
     m_redraw->setSingleShot(true);
     connect(m_redraw, &QTimer::timeout, this, &MainWindow::drawScene);
-    connect(example, &QPushButton::clicked, this, &MainWindow::loadExample);
-    connect(m_import, &QPushButton::clicked, this, &MainWindow::importModel);
     connect(m_objects, &QListWidget::currentRowChanged, this, &MainWindow::showSelection);
     connect(clear, &QPushButton::clicked, this, [this] {
         runAction([this] {
@@ -447,7 +481,7 @@ QWidget *MainWindow::buildObjectPanel()
     m_depth = number(m_geometry, 0.2, 20, 0.1, 2);
     m_slope = number(m_geometry, 15, 90, 1, 1);
     m_slope->setObjectName("slope");
-    m_sides = new QSpinBox(m_geometry);
+    m_sides = new ArrowSpinBox<QSpinBox>(m_geometry);
     m_sides->setObjectName("sides");
     m_sides->setRange(3, 32);
     m_angleMode = new QCheckBox("Задать высоту углом", m_geometry);
@@ -466,7 +500,6 @@ QWidget *MainWindow::buildObjectPanel()
     section(form, "Размещение");
     vectorField(form, "Положение", {"X", "Y", "Z"}, m_objectPosition, -100, 100, 0.2, 2);
     vectorField(form, "Поворот, °", {"X", "Y", "Z"}, m_objectRotation, -360, 360, 5, 1);
-    m_scaleRow = vectorField(form, "Масштаб", {"X", "Y", "Z"}, m_importScale, 0.01, 100, 0.1, 2);
 
     m_material = new QWidget(contents);
     auto material = new QVBoxLayout(m_material);
@@ -475,8 +508,30 @@ QWidget *MainWindow::buildObjectPanel()
     section(material, "Материал");
     m_finish = new QComboBox(m_material);
     m_finish->setObjectName("finish");
-    m_finish->addItems({"Матовая", "Сатиновая", "Глянцевая"});
+    m_finish->addItems({"Матовая", "Сатиновая", "Глянцевая", "Своя настройка"});
     field(material, "Поверхность", m_finish);
+    m_roughness = number(m_material, 0.05, 1, 0.05, 2);
+    m_roughness->setObjectName("roughness");
+    m_roughness->setToolTip("Меньше — яркий и узкий блик. Больше — широкий и слабый блик.");
+    field(material, "Шероховатость", m_roughness);
+    connect(m_finish, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+        if (index >= 0 && index < static_cast<int>(roughnessPresets.size()))
+            m_roughness->setValue(roughnessPresets[index]);
+    });
+    connect(m_roughness, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double value) {
+        updateMaterialPreset(value);
+        const auto primitive = selectedPrimitive();
+        if (!primitive)
+            return;
+
+        runAction([this, primitive, value] {
+            auto settings = primitive->settings();
+            settings.material.roughness = value;
+            m_facade.execute(std::make_shared<EditPrimitiveCommand>(m_objects->currentRow(), settings));
+            if (!m_redraw->isActive())
+                m_redraw->start(16);
+        });
+    });
     vectorField(material, "Коэффициенты отражения RGB", {"R", "G", "B"},
                 m_reflection, 0, 255, 5, 0);
     form->addWidget(m_material);
@@ -576,30 +631,6 @@ QWidget *MainWindow::buildCameraPanel()
     return contents;
 }
 
-void MainWindow::loadExample()
-{
-    runAction([this] {
-        m_facade.execute(std::make_shared<ClearSceneCommand>());
-        PrimitiveSettings cube;
-        cube.width = 3.25;
-        cube.position = Vertex(-0.95, -0.34, 0.25);
-        cube.rotation = Vertex(8, -12, -7);
-        cube.material.reflection = primitiveColors[0];
-        m_facade.execute(std::make_shared<EditPrimitiveCommand>(cube));
-        PrimitiveSettings pyramid;
-        pyramid.kind = PrimitiveKind::Pyramid;
-        pyramid.width = 3.3;
-        pyramid.height = 3.8;
-        pyramid.position = Vertex(1.0, 0.03, 0.15);
-        pyramid.rotation = Vertex(-9, 16, 9);
-        pyramid.material.reflection = primitiveColors[2];
-        m_facade.execute(std::make_shared<EditPrimitiveCommand>(pyramid));
-        m_names = QStringList{names[0], names[2]};
-        m_tabs->setCurrentIndex(0);
-        updateList(0);
-    });
-}
-
 void MainWindow::addPrimitive(PrimitiveKind kind)
 {
     runAction([this, kind] {
@@ -619,20 +650,6 @@ void MainWindow::addPrimitive(PrimitiveKind kind)
     });
 }
 
-void MainWindow::importModel()
-{
-    const auto path = QFileDialog::getOpenFileName(this, "Импорт каркасной модели", {},
-                                                   "Каркасные модели (*.obj *.txt *.OBJ *.TXT)");
-    if (path.isEmpty())
-        return;
-    runAction([this, path] {
-        m_facade.execute(std::make_shared<LoadListModelCommand>(path.toUtf8().toStdString()));
-        m_names << QFileInfo(path).fileName();
-        m_tabs->setCurrentIndex(0);
-        updateList(m_names.size() - 1);
-    });
-}
-
 void MainWindow::updateList(int selectedRow)
 {
     {
@@ -645,9 +662,10 @@ void MainWindow::updateList(int selectedRow)
     m_count->setText(QString("%1 / 3").arg(count));
     for (auto button : m_library)
         button->setEnabled(count < 3);
-    m_import->setEnabled(count < 3);
-    m_hint->setText(count ? "Выберите фигуру, чтобы изменить её параметры."
+    m_hint->setText(count ? "Перетащите сцену левой кнопкой мыши, чтобы повернуть композицию."
                           : "Добавьте фигуру из библиотеки слева.");
+    m_hint->setWordWrap(true);
+    m_view->viewport()->setCursor(count ? Qt::OpenHandCursor : Qt::ArrowCursor);
     showSelection();
     drawScene();
 }
@@ -655,12 +673,12 @@ void MainWindow::updateList(int selectedRow)
 void MainWindow::showSelection()
 {
     const int row = m_objects->currentRow();
-    const bool selected = row >= 0;
+    const auto primitive = selectedPrimitive();
+    const bool selected = primitive != nullptr;
     m_remove->setEnabled(selected);
     m_apply->setEnabled(selected);
     m_geometry->setVisible(selected);
     m_material->setVisible(selected);
-    m_scaleRow->hide();
     for (auto spin : m_objectPosition)
         spin->setEnabled(selected);
     for (auto spin : m_objectRotation)
@@ -671,23 +689,10 @@ void MainWindow::showSelection()
         return;
     }
 
-    const auto object = ManagerSolution::getManager<SceneManager>()->getObject(row);
-    const auto primitive = std::dynamic_pointer_cast<PrimitiveModel>(object);
     m_selection->setText(m_names[row]);
-    m_geometry->setVisible(primitive != nullptr);
-    m_material->setVisible(primitive != nullptr);
-    m_scaleRow->setVisible(primitive == nullptr);
-    showVector(m_objectPosition, object->getCenter());
-    showVector(m_objectRotation, primitive ? primitive->settings().rotation : Vertex{});
-    if (!primitive)
-    {
-        showVector(m_importScale, Vertex(1, 1, 1));
-        m_selection->setToolTip("Для импортированного каркаса поворот и масштаб применяются к текущей модели.");
-        return;
-    }
-
-    m_selection->setToolTip({});
     const auto &s = primitive->settings();
+    showVector(m_objectPosition, primitive->getCenter());
+    showVector(m_objectRotation, s.rotation);
     m_width->setValue(s.width);
     m_height->setValue(s.height);
     m_depth->setValue(s.depth);
@@ -695,17 +700,17 @@ void MainWindow::showSelection()
     m_angleMode->setChecked(s.pyramidByAngle);
     updateGeometryFields();
     m_slope->setValue(s.slope);
-    m_finish->setCurrentIndex(static_cast<int>(s.material.finish));
+    {
+        const QSignalBlocker block(m_roughness);
+        m_roughness->setValue(s.material.roughness);
+    }
+    updateMaterialPreset(m_roughness->value());
     showSpectrum(m_reflection, s.material.reflection);
 }
 
 void MainWindow::updateGeometryFields()
 {
-    const int row = m_objects->currentRow();
-    if (row < 0)
-        return;
-    const auto model = ManagerSolution::getManager<SceneManager>()->getObject(row);
-    const auto primitive = std::dynamic_pointer_cast<PrimitiveModel>(model);
+    const auto primitive = selectedPrimitive();
     if (!primitive)
         return;
     const auto kind = primitive->settings().kind;
@@ -728,44 +733,95 @@ void MainWindow::updateGeometryFields()
 void MainWindow::applyObject()
 {
     const int row = m_objects->currentRow();
-    if (row < 0)
+    const auto primitive = selectedPrimitive();
+    if (!primitive)
         return;
-    runAction([this, row] {
-        const auto model = ManagerSolution::getManager<SceneManager>()->getObject(row);
-        if (auto primitive = std::dynamic_pointer_cast<PrimitiveModel>(model))
-        {
-            auto s = primitive->settings();
-            s.width = m_width->value();
-            s.height = m_height->value();
-            s.depth = m_depth->value();
-            s.sides = m_sides->value();
-            s.slope = m_slope->value();
-            s.pyramidByAngle = m_angleMode->isChecked();
-            s.position = vectorValue(m_objectPosition);
-            s.rotation = vectorValue(m_objectRotation);
-            s.material.reflection = spectrumValue(m_reflection);
-            s.material.finish = static_cast<SurfaceFinish>(m_finish->currentIndex());
-            m_facade.execute(std::make_shared<EditPrimitiveCommand>(row, s));
-        }
-        else
-        {
-            const auto scale = vectorValue(m_importScale);
-            m_facade.execute(std::make_shared<ScaleObjectCommand>(row, scale.X(), scale.Y(), scale.Z()));
-            const auto rotation = vectorValue(m_objectRotation);
-            constexpr double radians = std::numbers::pi / 180.0;
-            m_facade.execute(std::make_shared<RotateObjectCommand>(row, rotation.X() * radians,
-                                                                   rotation.Y() * radians, rotation.Z() * radians));
-            m_facade.execute(std::make_shared<SetCenterCommand>(row, vectorValue(m_objectPosition)));
-        }
+    runAction([this, row, primitive] {
+        auto s = primitive->settings();
+        s.width = m_width->value();
+        s.height = m_height->value();
+        s.depth = m_depth->value();
+        s.sides = m_sides->value();
+        s.slope = m_slope->value();
+        s.pyramidByAngle = m_angleMode->isChecked();
+        s.position = vectorValue(m_objectPosition);
+        s.rotation = vectorValue(m_objectRotation);
+        s.material.reflection = spectrumValue(m_reflection);
+        s.material.roughness = m_roughness->value();
+        m_facade.execute(std::make_shared<EditPrimitiveCommand>(row, s));
         showSelection();
         drawScene();
     });
 }
 
+std::shared_ptr<PrimitiveModel> MainWindow::selectedPrimitive() const
+{
+    const int row = m_objects->currentRow();
+    if (row < 0)
+        return {};
+    return std::dynamic_pointer_cast<PrimitiveModel>(
+        ManagerSolution::getManager<SceneManager>()->getObject(row));
+}
+
+void MainWindow::updateMaterialPreset(double roughness)
+{
+    const auto preset = std::find_if(roughnessPresets.begin(), roughnessPresets.end(),
+                                     [roughness](double value) { return std::abs(value - roughness) < EPS; });
+    m_finish->setCurrentIndex(static_cast<int>(preset - roughnessPresets.begin()));
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
-    if (m_redraw && watched == m_view->viewport() && event->type() == QEvent::Resize)
+    if (!m_redraw || watched != m_view->viewport())
+        return QMainWindow::eventFilter(watched, event);
+
+    if (event->type() == QEvent::Resize)
         m_redraw->start(20);
+
+    if (event->type() == QEvent::UngrabMouse && m_dragPosition)
+    {
+        m_dragPosition.reset();
+        m_view->viewport()->setCursor(Qt::OpenHandCursor);
+    }
+
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease ||
+        event->type() == QEvent::MouseMove)
+    {
+        const auto mouse = static_cast<QMouseEvent *>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        const auto position = mouse->position();
+#else
+        const auto position = mouse->localPos();
+#endif
+        if (event->type() == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton &&
+            !m_names.isEmpty())
+        {
+            m_dragPosition = position;
+            m_view->viewport()->setCursor(Qt::ClosedHandCursor);
+            return true;
+        }
+
+        if (m_dragPosition && mouse->buttons().testFlag(Qt::LeftButton) &&
+            event->type() == QEvent::MouseMove)
+        {
+            const auto delta = position - *m_dragPosition;
+            m_dragPosition = position;
+            constexpr double radiansPerPixel = 0.009;
+            m_facade.execute(std::make_shared<RotateCompositionCommand>(
+                delta.y() * radiansPerPixel, delta.x() * radiansPerPixel));
+            if (!m_redraw->isActive())
+                m_redraw->start(16);
+            return true;
+        }
+
+        if (m_dragPosition && !mouse->buttons().testFlag(Qt::LeftButton))
+        {
+            m_dragPosition.reset();
+            m_view->viewport()->setCursor(Qt::OpenHandCursor);
+            return true;
+        }
+    }
+
     return QMainWindow::eventFilter(watched, event);
 }
 

@@ -61,3 +61,14 @@ public:
 private:
     PointLight m_light;
 };
+
+class RotateCompositionCommand final : public SceneCommand
+{
+public:
+    RotateCompositionCommand(double pitch, double yaw) : m_pitch(pitch), m_yaw(yaw) {}
+    void execute() override;
+
+private:
+    double m_pitch;
+    double m_yaw;
+};

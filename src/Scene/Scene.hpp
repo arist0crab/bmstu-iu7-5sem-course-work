@@ -25,9 +25,12 @@ class Scene
         void replaceObject(size_t id, std::shared_ptr<BaseObject> object);
         const PointLight &light() const noexcept { return m_light; }
         void setLight(const PointLight &light);
+        const Transform &compositionTransform() const noexcept { return m_composition; }
+        void rotateComposition(double pitch, double yaw);
 
     private:
         Scene() = default;
         PointLight m_light;
+        Transform m_composition = Transform::identity();
         std::vector<std::shared_ptr<BaseObject>> m_objects;
 };

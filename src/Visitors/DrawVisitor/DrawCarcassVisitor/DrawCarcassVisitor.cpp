@@ -10,7 +10,8 @@ void DrawCarcassVisitor::visit(BaseStructure &structure) const
 
     auto vertices = structure.getVertices();
     const double width = m_drawer->getWidth(), height = m_drawer->getHeight();
-    const auto projection = m_camera->getViewMatrix() * m_camera->getProjectionMatrix(width / height);
+    const auto projection = m_composition * m_camera->getViewMatrix() *
+                            m_camera->getProjectionMatrix(width / height);
     for (auto &vertex : vertices)
         vertex.transform(projection);
 

@@ -90,6 +90,7 @@ void PrimitiveModel::setCenter(const Vertex &center) noexcept
 std::shared_ptr<PrimitiveModel> PrimitiveBuilder::build(const PrimitiveSettings &s)
 {
     checkRange(s.width, 0.2, 20);
+    checkRange(s.material.roughness, 0.05, 1);
     for (auto channel : s.material.reflection)
         checkRange(channel, 0, 1);
     for (double component : {s.position.X(), s.position.Y(), s.position.Z(),

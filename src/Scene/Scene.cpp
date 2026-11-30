@@ -35,6 +35,7 @@ void Scene::removeObject(size_t id)
 void Scene::clear()
 {
     m_objects.clear();
+    m_composition = Transform::identity();
 }
 
 const std::vector<std::shared_ptr<BaseObject>>& Scene::getObjects() const
@@ -57,4 +58,11 @@ void Scene::setLight(const PointLight &light)
         if (!std::isfinite(value) || std::abs(value) > 10000)
             throw std::invalid_argument("Недопустимые координаты источника света.");
     m_light = light;
+}
+
+void Scene::rotateComposition(double pitch, double yaw)
+{
+    if (!std::isfinite(pitch) || !std::isfinite(yaw))
+        throw std::invalid_argument("Недопустимый угол поворота сцены.");
+    m_composition *= Transform::rotate(pitch, yaw, 0);
 }

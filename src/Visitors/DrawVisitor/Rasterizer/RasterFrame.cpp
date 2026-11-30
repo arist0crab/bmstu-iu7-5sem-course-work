@@ -20,6 +20,9 @@ ClipVertex interpolate(const ClipVertex &a, const ClipVertex &b, double t)
     result.position.setW(std::lerp(a.position.W(), b.position.W(), t));
     for (size_t i = 0; i < result.color.size(); ++i)
         result.color[i] = std::lerp(a.color[i], b.color[i], t);
+    result.worldPosition = Vertex(std::lerp(a.worldPosition.X(), b.worldPosition.X(), t),
+                                  std::lerp(a.worldPosition.Y(), b.worldPosition.Y(), t),
+                                  std::lerp(a.worldPosition.Z(), b.worldPosition.Z(), t));
     return result;
 }
 
@@ -27,6 +30,7 @@ struct ScreenVertex
 {
     double x, y, depth, inverseW;
     Spectrum color;
+    Vertex worldPosition;
 };
 
 double edge(const ScreenVertex &a, const ScreenVertex &b, double x, double y)
@@ -41,6 +45,21 @@ std::uint32_t rgb(const Spectrum &color)
     };
     return 0xff000000u | (channel(color[0]) << 16) | (channel(color[1]) << 8) | channel(color[2]);
 }
+}
+
+double SpecularLighting::sample(const Vertex &point) const
+{
+    const Vertex toLight = light.position - point;
+    const auto lightDirection = toLight.normalize();
+    const auto viewDirection = (eye - point).normalize();
+    const double incidence = normal.dot(lightDirection);
+    if (incidence <= 0 || normal.dot(viewDirection) <= 0)
+        return 0;
+
+    const auto halfway = (lightDirection + viewDirection).normalize();
+    const double alignment = std::clamp(normal.dot(halfway), 0.0, 1.0);
+    return strength * incidence * std::pow(alignment, exponent) *
+           pointLightStrength(light, toLight.dot(toLight));
 }
 
 RasterFrame::RasterFrame(int width, int height)
@@ -65,7 +84,7 @@ bool RasterFrame::clipLine(Vertex &a, Vertex &b)
     return a.W() > EPS && b.W() > EPS;
 }
 
-void RasterFrame::fill(const std::vector<ClipVertex> &polygon)
+void RasterFrame::fill(const std::vector<ClipVertex> &polygon, const SpecularLighting *gloss)
 {
     auto clipped = polygon;
     std::vector<ClipVertex> next;
@@ -87,10 +106,11 @@ void RasterFrame::fill(const std::vector<ClipVertex> &polygon)
         clipped.swap(next);
     }
     for (size_t i = 2; i < clipped.size(); ++i)
-        triangle(clipped[0], clipped[i - 1], clipped[i]);
+        triangle(clipped[0], clipped[i - 1], clipped[i], gloss);
 }
 
-void RasterFrame::triangle(const ClipVertex &a, const ClipVertex &b, const ClipVertex &c)
+void RasterFrame::triangle(const ClipVertex &a, const ClipVertex &b, const ClipVertex &c,
+                           const SpecularLighting *gloss)
 {
     if (a.position.W() <= EPS || b.position.W() <= EPS || c.position.W() <= EPS)
         return;
@@ -99,7 +119,7 @@ void RasterFrame::triangle(const ClipVertex &a, const ClipVertex &b, const ClipV
         const double inv = 1 / v.position.W();
         return ScreenVertex{(1 + v.position.X() * inv) * m_width / 2,
                             (1 - v.position.Y() * inv) * m_height / 2,
-                            v.position.Z() * inv, inv, v.color};
+                            v.position.Z() * inv, inv, v.color, v.worldPosition};
     };
     const auto p = project(a), q = project(b), r = project(c);
     const double area = edge(p, q, r.x, r.y);
@@ -126,9 +146,21 @@ void RasterFrame::triangle(const ClipVertex &a, const ClipVertex &b, const ClipV
                 continue;
 
             const double pu = u * p.inverseW, qv = v * q.inverseW, rw = w * r.inverseW;
+            const double normalization = 1.0 / (pu + qv + rw);
             Spectrum color;
             for (size_t i = 0; i < color.size(); ++i)
-                color[i] = (pu * p.color[i] + qv * q.color[i] + rw * r.color[i]) / (pu + qv + rw);
+                color[i] = (pu * p.color[i] + qv * q.color[i] + rw * r.color[i]) * normalization;
+
+            if (gloss)
+            {
+                const Vertex point(
+                    (pu * p.worldPosition.X() + qv * q.worldPosition.X() + rw * r.worldPosition.X()) * normalization,
+                    (pu * p.worldPosition.Y() + qv * q.worldPosition.Y() + rw * r.worldPosition.Y()) * normalization,
+                    (pu * p.worldPosition.Z() + qv * q.worldPosition.Z() + rw * r.worldPosition.Z()) * normalization);
+                const double highlight = gloss->sample(point);
+                for (size_t i = 0; i < color.size(); ++i)
+                    color[i] += gloss->light.spectrum[i] * highlight;
+            }
             m_depth[index] = depth;
             m_pixels[index] = rgb(color);
         }

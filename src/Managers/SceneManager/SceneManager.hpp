@@ -27,6 +27,8 @@ class SceneManager : public BaseManager
         void updatePrimitive(size_t id, const PrimitiveSettings &settings);
         const PointLight &light() const noexcept { return m_scene->light(); }
         void setLight(const PointLight &light) { m_scene->setLight(light); }
+        const Transform &compositionTransform() const noexcept { return m_scene->compositionTransform(); }
+        void rotateComposition(double pitch, double yaw) { m_scene->rotateComposition(pitch, yaw); }
 
         void compose(std::vector<size_t> ids);
         void accept(std::shared_ptr<BaseVisitor> visitor);

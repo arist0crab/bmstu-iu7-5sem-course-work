@@ -37,26 +37,14 @@ private:
 };
 
 Spectrum illuminate(const PointLight &light, const SurfaceMaterial &material,
-                    const Vertex &point, const Vertex &normal, const Vertex &eye)
+                    const Vertex &point, const Vertex &normal)
 {
     const Vertex toLight = light.position - point;
-    const Vertex l = toLight.normalize();
-    const double lambert = std::max(0.0, normal.dot(l));
-    const double strength = light.intensity / (1 + 0.009 * toLight.dot(toLight));
-    const double diffuse = 0.98 * lambert;
-    double specular = 0;
-    if (lambert > 0 && material.finish != SurfaceFinish::Matte)
-    {
-        const Vertex reflected = scaled(normal, 2 * lambert) - l;
-        const double alignment = std::max(0.0, reflected.dot((eye - point).normalize()));
-        const bool glossy = material.finish == SurfaceFinish::Glossy;
-        specular = (glossy ? 0.85 : 0.3) * std::pow(alignment, glossy ? 26 : 12);
-    }
-
+    const double lambert = std::max(0.0, normal.dot(toLight.normalize()));
+    const double diffuse = lambert * pointLightStrength(light, toLight.dot(toLight));
     Spectrum color;
     for (size_t i = 0; i < color.size(); ++i)
-        color[i] = 0.24 * material.reflection[i] +
-                   light.spectrum[i] * strength * (diffuse * material.reflection[i] + specular);
+        color[i] = material.reflection[i] * (0.24 + light.spectrum[i] * diffuse);
     return color;
 }
 }
@@ -69,6 +57,7 @@ void DrawSurfaceVisitor::visit(BaseStructure &structure) const
     DrawCarcassVisitor wire;
     wire.setCamera(m_camera);
     wire.setDrawer(m_drawer);
+    wire.setCompositionTransform(m_composition);
     wire.visit(structure);
 }
 
@@ -78,21 +67,11 @@ void DrawSurfaceVisitor::visit(SurfaceStructure &structure) const
         return;
 
     const auto &local = structure.localVertices();
-    const auto world = structure.getVertices();
+    auto world = structure.getVertices();
+    for (auto &point : world)
+        point.transform(m_composition);
     const auto &faces = structure.faces();
-    std::vector<Vertex> vertexNormals(local.size());
-    std::vector<Vertex> faceNormals;
-    faceNormals.reserve(faces.size());
-    const NormalTransform transformNormals(structure.getLocalTransform());
-
-    for (const auto &face : faces)
-    {
-        const Vertex normal = (local[face[1]] - local[face[0]])
-                             .cross(local[face[2]] - local[face[0]]).normalize();
-        faceNormals.push_back(transformNormals.apply(normal));
-        for (const auto index : face)
-            vertexNormals[index] += normal;
-    }
+    const NormalTransform transformNormals(structure.getLocalTransform() * m_composition);
 
     const auto eye = m_camera->getPosition();
     const auto projection = m_camera->getViewMatrix() *
@@ -103,21 +82,24 @@ void DrawSurfaceVisitor::visit(SurfaceStructure &structure) const
 
     std::vector<ClipVertex> polygon;
     const auto &material = structure.material();
-    // Satin and matte retain sharp edges. Glossy averages the incident face normals.
-    const bool smooth = material.finish == SurfaceFinish::Glossy;
-    for (size_t i = 0; i < faces.size(); ++i)
+    // Geometry keeps its sharp edges. Only the specular lobe changes with roughness.
+    const double roughness = material.roughness;
+    const auto exponent = std::clamp(2 / (roughness * roughness) - 2, 1.0, 160.0);
+    const auto strength = 1.65 * (1 - roughness) * (1 - roughness);
+    for (const auto &face : faces)
     {
-        const auto &face = faces[i];
-        const auto &faceNormal = faceNormals[i];
+        const auto localNormal = (local[face[1]] - local[face[0]])
+                                 .cross(local[face[2]] - local[face[0]]).normalize();
+        const auto faceNormal = transformNormals.apply(localNormal);
         if (faceNormal.dot(eye - world[face.front()]) <= 0)
             continue;
         polygon.clear();
         for (auto index : face)
         {
-            const Vertex normal = smooth ? transformNormals.apply(vertexNormals[index]) : faceNormal;
             polygon.push_back({clipPositions[index],
-                               illuminate(m_light, material, world[index], normal, eye)});
+                               illuminate(m_light, material, world[index], faceNormal), world[index]});
         }
-        m_frame.fill(polygon);
+        const SpecularLighting gloss{m_light, eye, faceNormal, exponent, strength};
+        m_frame.fill(polygon, strength > EPS && m_light.intensity > 0 ? &gloss : nullptr);
     }
 }

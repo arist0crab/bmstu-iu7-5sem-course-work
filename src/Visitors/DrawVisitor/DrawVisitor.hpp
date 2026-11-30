@@ -15,7 +15,10 @@ class DrawVisitor : public BaseVisitor
         void setCamera(std::shared_ptr<BaseCameraImplementation> camera) { m_camera = camera; }
         void setDrawer(std::shared_ptr<BaseDrawer> drawer) { m_drawer = drawer; }
 
+        void setCompositionTransform(const Transform &transform) { m_composition = transform; }
+
     protected:
+        Transform m_composition = Transform::identity();
         std::shared_ptr<BaseCameraImplementation> m_camera;
         std::shared_ptr<BaseDrawer> m_drawer;
 };
