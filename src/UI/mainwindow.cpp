@@ -53,13 +53,10 @@ QPushButton {
 QPushButton:hover { background: #44475a; border-color: #6272a4; }
 QPushButton:focus, QAbstractSpinBox:focus, QListWidget:focus { border: 1px solid #bd93f9; }
 QPushButton:disabled { color: #9096b3; background: #282a36; border-color: #383a49; }
-QPushButton#primary { background: #bd93f9; color: #21222c; font-weight: 700; border-color: #bd93f9; }
-QPushButton#primary:hover { background: #d2b5ff; }
-QPushButton#primary:disabled { background: #383a49; color: #9096b3; border-color: #44475a; }
-QPushButton#applyObject { background: #464357; border-color: #59556b; }
-QPushButton#applyObject:hover { background: #514d63; }
-QPushButton#applyObject:focus { border-color: #817496; }
-QPushButton#applyObject:disabled { background: #282a36; border-color: #383a49; }
+QPushButton[panelAction="true"] { background: #464357; border-color: #59556b; }
+QPushButton[panelAction="true"]:hover { background: #514d63; }
+QPushButton[panelAction="true"]:focus { border-color: #817496; }
+QPushButton[panelAction="true"]:disabled { background: #282a36; border-color: #383a49; }
 QPushButton#library { text-align: left; padding: 8px 10px; }
 QListWidget { background: #282a36; border: 1px solid #383a49; border-radius: 7px; padding: 4px; outline: 0; }
 QListWidget::item { min-height: 24px; padding: 5px; border-radius: 4px; }
@@ -465,6 +462,7 @@ QWidget *MainWindow::buildObjectPanel()
 
     m_apply = new QPushButton("Применить", contents);
     m_apply->setObjectName("applyObject");
+    m_apply->setProperty("panelAction", true);
     m_apply->setProperty("action", "applyObject");
     form->addSpacing(5);
     form->addWidget(m_apply);
@@ -494,10 +492,11 @@ QWidget *MainWindow::buildLightPanel()
         intensity->setValue(light.intensity);
     };
     resetFields(PointLight{});
-    auto apply = new QPushButton("Применить освещение", contents);
-    apply->setObjectName("primary");
+    auto apply = new QPushButton("Применить", contents);
+    apply->setProperty("panelAction", true);
     apply->setProperty("action", "applyLight");
-    auto reset = new QPushButton("Сбросить освещение", contents);
+    auto reset = new QPushButton("Сбросить", contents);
+    reset->setProperty("panelAction", true);
     form->addWidget(apply);
     form->addWidget(reset);
     form->addStretch();
@@ -533,10 +532,11 @@ QWidget *MainWindow::buildCameraPanel()
         showVector(rotation, pose.rotation);
     };
     resetFields(CameraPose{});
-    auto apply = new QPushButton("Применить ракурс", contents);
-    apply->setObjectName("primary");
+    auto apply = new QPushButton("Применить", contents);
+    apply->setProperty("panelAction", true);
     apply->setProperty("action", "applyCamera");
-    auto reset = new QPushButton("Вернуть исходный ракурс", contents);
+    auto reset = new QPushButton("Сбросить", contents);
+    reset->setProperty("panelAction", true);
     form->addWidget(apply);
     form->addWidget(reset);
     form->addStretch();
