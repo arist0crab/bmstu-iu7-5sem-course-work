@@ -1,3 +1,4 @@
 .vscode
 src/build
 src/linux-x86_64
+src/build-coverage
