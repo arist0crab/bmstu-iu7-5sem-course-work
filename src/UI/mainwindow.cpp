@@ -36,53 +36,56 @@ const std::array<QString, 4> names{"Куб", "Параллелепипед", "П
 const std::array<Spectrum, 4> primitiveColors{
     Spectrum{0.31, 0.77, 0.73}, Spectrum{0.45, 0.62, 0.93},
     Spectrum{0.96, 0.60, 0.34}, Spectrum{0.70, 0.57, 0.95}};
+const std::array<QColor, 4> primitiveIconColors{
+    QColor("#8be9fd"), QColor("#50fa7b"), QColor("#ffb86c"), QColor("#bd93f9")};
 
 const QString windowStyle = QStringLiteral(R"(
-QMainWindow, QWidget#central { background: #111820; color: #e8edf3; }
-QWidget { color: #e8edf3; font-size: 13px; }
-QFrame#panel { background: #18222d; border: 1px solid #2b3946; border-radius: 12px; }
-QFrame#viewportShell { background: #101923; border: 1px solid #2b3946; border-radius: 12px; }
+QMainWindow, QWidget#central { background: #191a21; color: #f8f8f2; }
+QWidget { color: #f8f8f2; font-size: 13px; }
+QWidget#tabContents { background: #21222c; }
+QFrame#panel { background: #21222c; border: 1px solid #383a49; border-radius: 12px; }
+QFrame#viewportShell { background: #282a36; border: 1px solid #383a49; border-radius: 12px; }
 QLabel#heading { font-size: 15px; font-weight: 700; }
-QLabel#section { color: #a8cbcc; font-size: 12px; font-weight: 700; }
-QLabel#muted { color: #a4b6c7; }
-QLabel#notice { color: #fab78d; }
+QLabel#section { color: #bd93f9; font-size: 12px; font-weight: 700; }
+QLabel#muted { color: #b3b7ce; }
+QLabel#notice { color: #ffb86c; }
 QPushButton {
-    background: #243341; color: #edf3f8; border: 1px solid #364959;
+    background: #383a49; color: #f8f8f2; border: 1px solid #44475a;
     border-radius: 7px; padding: 7px 9px; min-height: 19px;
 }
-QPushButton:hover { background: #304756; border-color: #6d9d9e; }
-QPushButton:focus, QAbstractSpinBox:focus, QListWidget:focus { border: 1px solid #8bdfcd; }
-QPushButton:disabled { color: #788a9d; background: #1d2834; border-color: #2b3946; }
-QPushButton#primary { background: #8bdfcd; color: #10231f; font-weight: 700; border-color: #8bdfcd; }
-QPushButton#primary:hover { background: #abecdf; }
-QPushButton#primary:disabled { background: #243341; color: #809bad; border-color: #364959; }
+QPushButton:hover { background: #44475a; border-color: #6272a4; }
+QPushButton:focus, QAbstractSpinBox:focus, QListWidget:focus { border: 1px solid #bd93f9; }
+QPushButton:disabled { color: #9096b3; background: #282a36; border-color: #383a49; }
+QPushButton#primary { background: #bd93f9; color: #21222c; font-weight: 700; border-color: #bd93f9; }
+QPushButton#primary:hover { background: #d2b5ff; }
+QPushButton#primary:disabled { background: #383a49; color: #9096b3; border-color: #44475a; }
 QPushButton#library { text-align: left; padding: 8px 10px; }
-QListWidget { background: #121c26; border: 1px solid #2b3946; border-radius: 7px; padding: 4px; outline: 0; }
+QListWidget { background: #282a36; border: 1px solid #383a49; border-radius: 7px; padding: 4px; outline: 0; }
 QListWidget::item { min-height: 24px; padding: 5px; border-radius: 4px; }
-QListWidget::item:selected { background: #315358; color: #f0fffc; }
-QTabWidget::pane { border: 0; border-top: 1px solid #334552; }
-QTabBar::tab { padding: 9px 11px; color: #aebfcf; border-bottom: 2px solid transparent; }
-QTabBar::tab:selected { color: #a5eadb; border-bottom: 2px solid #8bdfcd; }
+QListWidget::item:selected { background: #44475a; color: #f8f8f2; }
+QTabWidget::pane { border: 0; border-top: 1px solid #44475a; }
+QTabBar::tab { padding: 9px 11px; color: #b3b7ce; border-bottom: 2px solid transparent; }
+QTabBar::tab:selected { color: #bd93f9; border-bottom: 2px solid #bd93f9; }
 QAbstractSpinBox {
-    background: #111c26; border: 1px solid #35495b; border-radius: 5px;
-    padding: 4px; min-height: 20px; selection-background-color: #315358;
+    background: #282a36; border: 1px solid #44475a; border-radius: 5px;
+    padding: 4px; min-height: 20px; selection-background-color: #44475a;
 }
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
     subcontrol-origin: border; width: 16px; height: 13px;
-    background: #223341; border: 0;
+    background: #383a49; border: 0;
 }
 QAbstractSpinBox::up-button { subcontrol-position: top right; margin: 1px 1px 0 0; border-top-right-radius: 4px; }
 QAbstractSpinBox::down-button { subcontrol-position: bottom right; margin: 0 1px 1px 0; border-bottom-right-radius: 4px; }
-QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: #365466; }
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: #50536a; }
 QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow { image: none; }
 QScrollArea { background: transparent; border: 0; }
 QScrollBar:vertical { width: 8px; background: transparent; }
-QScrollBar::handle:vertical { border-radius: 3px; background: #41586b; min-height: 24px; }
+QScrollBar::handle:vertical { border-radius: 3px; background: #6272a4; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QCheckBox { spacing: 7px; }
-QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #587584; border-radius: 3px; background: #13202b; }
-QCheckBox::indicator:checked { border-color: #b2f2e5; background: #77cbbd; }
-QToolTip { background: #243341; color: #ffffff; border: 1px solid #597383; }
+QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #6272a4; border-radius: 3px; background: #21222c; }
+QCheckBox::indicator:checked { border-color: #bd93f9; background: #bd93f9; }
+QToolTip { background: #383a49; color: #f8f8f2; border: 1px solid #6272a4; }
 )");
 
 class SceneView final : public QGraphicsView
@@ -101,8 +104,8 @@ public:
 protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override
     {
-        painter->fillRect(rect, QColor("#101923"));
-        painter->setPen(QPen(QColor(155, 155, 155, 40), 1));
+        painter->fillRect(rect, QColor("#282a36"));
+        painter->setPen(QPen(QColor(98, 114, 164, 54), 1));
         const auto center = sceneRect().center();
         constexpr int step = 24;
         for (double y = center.y() + std::floor((rect.top() - center.y()) / step) * step;
@@ -146,7 +149,7 @@ protected:
             const QRect rect = this->style()->subControlRect(QStyle::CC_SpinBox, &option, button, this);
             const QPointF center = QRectF(rect).center();
             const auto ink = this->isEnabled() && option.stepEnabled.testFlag(step)
-                ? QColor("#d8eaf2") : QColor("#6b8291");
+                ? QColor("#f8f8f2") : QColor("#9096b3");
             painter.setPen(QPen(ink, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             QPainterPath arrow;
             arrow.moveTo(center + QPointF(-2.8, 1.3 * direction));
@@ -241,19 +244,17 @@ QWidget *scrollPanel(QWidget *contents)
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidget(contents);
     scroll->viewport()->setAutoFillBackground(false);
-    scroll->setStyleSheet("QWidget#tabContents { background: #18222d; }");
     contents->setObjectName("tabContents");
     return scroll;
 }
 
-QIcon shapeIcon(PrimitiveKind kind, const Spectrum &color)
+QIcon shapeIcon(PrimitiveKind kind, const QColor &ink)
 {
     QPixmap icon(64, 64);
     icon.setDevicePixelRatio(2);
     icon.fill(Qt::transparent);
     QPainter painter(&icon);
     painter.setRenderHint(QPainter::Antialiasing);
-    const QColor ink = QColor::fromRgbF(color[0], color[1], color[2]);
     painter.setPen(QPen(ink, 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     auto polygon = [&](std::initializer_list<QPointF> vertices, int opacity) {
         auto fill = ink;
@@ -311,12 +312,14 @@ void MainWindow::buildInterface()
     setMinimumSize(920, 620);
     resize(1240, 760);
     auto darkPalette = palette();
-    darkPalette.setColor(QPalette::Window, QColor("#18222d"));
-    darkPalette.setColor(QPalette::Base, QColor("#111c26"));
-    darkPalette.setColor(QPalette::Button, QColor("#243341"));
-    darkPalette.setColor(QPalette::Text, QColor("#e8edf3"));
-    darkPalette.setColor(QPalette::ButtonText, QColor("#e8edf3"));
-    darkPalette.setColor(QPalette::WindowText, QColor("#e8edf3"));
+    darkPalette.setColor(QPalette::Window, QColor("#21222c"));
+    darkPalette.setColor(QPalette::Base, QColor("#282a36"));
+    darkPalette.setColor(QPalette::Button, QColor("#383a49"));
+    darkPalette.setColor(QPalette::Text, QColor("#f8f8f2"));
+    darkPalette.setColor(QPalette::ButtonText, QColor("#f8f8f2"));
+    darkPalette.setColor(QPalette::WindowText, QColor("#f8f8f2"));
+    darkPalette.setColor(QPalette::Highlight, QColor("#44475a"));
+    darkPalette.setColor(QPalette::HighlightedText, QColor("#f8f8f2"));
     setPalette(darkPalette);
     setStyleSheet(windowStyle);
 
@@ -342,7 +345,7 @@ void MainWindow::buildInterface()
     for (size_t i = 0; i < names.size(); ++i)
     {
         const auto kind = static_cast<PrimitiveKind>(i);
-        auto button = new QPushButton(shapeIcon(kind, primitiveColors[i]), names[i], left);
+        auto button = new QPushButton(shapeIcon(kind, primitiveIconColors[i]), names[i], left);
         button->setIconSize(QSize(26, 26));
         button->setObjectName("library");
         button->setProperty("primitiveKind", static_cast<int>(i));
@@ -385,10 +388,6 @@ void MainWindow::buildInterface()
     m_view = new SceneView(center);
     m_view->setObjectName("sceneView");
     centerLayout->addWidget(m_view, 1);
-    m_hint = label("Перетащите сцену левой кнопкой мыши, чтобы повернуть композицию.", center, "muted");
-    m_hint->setContentsMargins(15, 7, 10, 0);
-    m_hint->setWordWrap(true);
-    centerLayout->addWidget(m_hint);
     workspace->addWidget(center, 1);
 
     auto right = new QFrame(central);
@@ -637,7 +636,6 @@ void MainWindow::updateList(int selectedRow)
     m_count->setText(QString("%1 / 3").arg(count));
     for (auto button : m_library)
         button->setEnabled(count < 3);
-    m_hint->setVisible(count > 0);
     m_view->viewport()->setCursor(count ? Qt::OpenHandCursor : Qt::ArrowCursor);
     showSelection();
     drawScene();

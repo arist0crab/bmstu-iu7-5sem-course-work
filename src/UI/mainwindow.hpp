@@ -51,7 +51,6 @@ private:
     QListWidget *m_objects = nullptr;
     QLabel *m_count = nullptr;
     QLabel *m_notice = nullptr;
-    QLabel *m_hint = nullptr;
     QLabel *m_selection = nullptr;
     QPushButton *m_remove = nullptr;
     QPushButton *m_apply = nullptr;

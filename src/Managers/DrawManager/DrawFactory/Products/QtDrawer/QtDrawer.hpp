@@ -37,7 +37,7 @@ class QtDrawer : public BaseDrawer
 
         void publish(QImage image);
         std::vector<Stroke> m_lines;
-        QColor m_color{131, 223, 213};
+        QColor m_color{189, 147, 249};
         std::shared_ptr<QGraphicsScene> m_scene;
         std::unique_ptr<QGraphicsPixmapItem> m_item;
 };
