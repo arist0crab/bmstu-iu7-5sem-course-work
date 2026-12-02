@@ -17,7 +17,6 @@
 #include <QPainterPath>
 #include <QSpinBox>
 #include <QStyleOptionSpinBox>
-#include <QIcon>
 #include <QPen>
 #include <QPainter>
 #include <QPalette>
@@ -36,8 +35,6 @@ const std::array<QString, 4> names{"Куб", "Параллелепипед", "П
 const std::array<Spectrum, 4> primitiveColors{
     Spectrum{0.31, 0.77, 0.73}, Spectrum{0.45, 0.62, 0.93},
     Spectrum{0.96, 0.60, 0.34}, Spectrum{0.70, 0.57, 0.95}};
-const std::array<QColor, 4> primitiveIconColors{
-    QColor("#8be9fd"), QColor("#50fa7b"), QColor("#ffb86c"), QColor("#bd93f9")};
 
 const QString windowStyle = QStringLiteral(R"(
 QMainWindow, QWidget#central { background: #191a21; color: #f8f8f2; }
@@ -59,6 +56,10 @@ QPushButton:disabled { color: #9096b3; background: #282a36; border-color: #383a4
 QPushButton#primary { background: #bd93f9; color: #21222c; font-weight: 700; border-color: #bd93f9; }
 QPushButton#primary:hover { background: #d2b5ff; }
 QPushButton#primary:disabled { background: #383a49; color: #9096b3; border-color: #44475a; }
+QPushButton#applyObject { background: #464357; border-color: #59556b; }
+QPushButton#applyObject:hover { background: #514d63; }
+QPushButton#applyObject:focus { border-color: #817496; }
+QPushButton#applyObject:disabled { background: #282a36; border-color: #383a49; }
 QPushButton#library { text-align: left; padding: 8px 10px; }
 QListWidget { background: #282a36; border: 1px solid #383a49; border-radius: 7px; padding: 4px; outline: 0; }
 QListWidget::item { min-height: 24px; padding: 5px; border-radius: 4px; }
@@ -248,49 +249,6 @@ QWidget *scrollPanel(QWidget *contents)
     return scroll;
 }
 
-QIcon shapeIcon(PrimitiveKind kind, const QColor &ink)
-{
-    QPixmap icon(64, 64);
-    icon.setDevicePixelRatio(2);
-    icon.fill(Qt::transparent);
-    QPainter painter(&icon);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(ink, 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    auto polygon = [&](std::initializer_list<QPointF> vertices, int opacity) {
-        auto fill = ink;
-        fill.setAlpha(opacity);
-        painter.setBrush(fill);
-        QPolygonF shape;
-        for (const auto &point : vertices)
-            shape << point;
-        painter.drawPolygon(shape);
-    };
-
-    switch (kind)
-    {
-    case PrimitiveKind::Cube:
-        polygon({{5, 10}, {15, 5}, {26, 10}, {16, 15}}, 88);
-        polygon({{5, 10}, {16, 15}, {16, 27}, {5, 22}}, 35);
-        polygon({{16, 15}, {26, 10}, {26, 22}, {16, 27}}, 65);
-        break;
-    case PrimitiveKind::Box:
-        polygon({{3, 13}, {13, 7}, {29, 11}, {19, 17}}, 88);
-        polygon({{3, 13}, {19, 17}, {19, 25}, {3, 21}}, 35);
-        polygon({{19, 17}, {29, 11}, {29, 19}, {19, 25}}, 65);
-        break;
-    case PrimitiveKind::Pyramid:
-        polygon({{4, 21}, {16, 5}, {19, 27}}, 50);
-        polygon({{19, 27}, {16, 5}, {28, 20}}, 88);
-        break;
-    case PrimitiveKind::Prism:
-        polygon({{5, 9}, {10.5, 14}, {10.5, 27}, {5, 22}}, 32);
-        polygon({{10.5, 14}, {21.5, 14}, {21.5, 27}, {10.5, 27}}, 50);
-        polygon({{21.5, 14}, {27, 9}, {27, 22}, {21.5, 27}}, 75);
-        polygon({{5, 9}, {10.5, 4}, {21.5, 4}, {27, 9}, {21.5, 14}, {10.5, 14}}, 102);
-        break;
-    }
-    return QIcon(icon);
-}
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -345,8 +303,7 @@ void MainWindow::buildInterface()
     for (size_t i = 0; i < names.size(); ++i)
     {
         const auto kind = static_cast<PrimitiveKind>(i);
-        auto button = new QPushButton(shapeIcon(kind, primitiveIconColors[i]), names[i], left);
-        button->setIconSize(QSize(26, 26));
+        auto button = new QPushButton(names[i], left);
         button->setObjectName("library");
         button->setProperty("primitiveKind", static_cast<int>(i));
         leftLayout->addWidget(button);
@@ -474,8 +431,6 @@ QWidget *MainWindow::buildObjectPanel()
     m_heightRow = field(geometry, "Высота", m_height);
     m_slopeRow = field(geometry, "Наклон, °", m_slope);
     m_faceCountRow = field(geometry, "Число граней", m_faceCount);
-    m_baseInfo = label({}, m_geometry, "muted");
-    geometry->addWidget(m_baseInfo);
     form->addWidget(m_geometry);
 
     section(form, "Размещение");
@@ -508,8 +463,8 @@ QWidget *MainWindow::buildObjectPanel()
                 m_reflection, 0, 255, 5, 0);
     form->addWidget(m_material);
 
-    m_apply = new QPushButton("Применить к фигуре", contents);
-    m_apply->setObjectName("primary");
+    m_apply = new QPushButton("Применить", contents);
+    m_apply->setObjectName("applyObject");
     m_apply->setProperty("action", "applyObject");
     form->addSpacing(5);
     form->addWidget(m_apply);
@@ -517,7 +472,6 @@ QWidget *MainWindow::buildObjectPanel()
 
     connect(m_apply, &QPushButton::clicked, this, &MainWindow::applyObject);
     connect(m_angleMode, &QCheckBox::toggled, this, &MainWindow::updateGeometryFields);
-    connect(m_faceCount, qOverload<int>(&QSpinBox::valueChanged), this, &MainWindow::updateGeometryFields);
     return contents;
 }
 
@@ -705,10 +659,6 @@ void MainWindow::updateGeometryFields()
     m_slope->setRange(prism ? 35 : 15, prism ? 90 : 85);
     m_slope->setToolTip(prism ? "Угол опорной боковой грани к основанию. 90° — прямая призма."
                              : "Угол между боковой гранью и основанием.");
-    if (prism || pyramid)
-        m_baseInfo->setText(QString("Стороны основания: %1").arg(m_faceCount->value() - (pyramid ? 1 : 2)));
-    else
-        m_baseInfo->setText("Граней: 6");
 }
 
 void MainWindow::applyObject()

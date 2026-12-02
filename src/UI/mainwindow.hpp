@@ -68,7 +68,6 @@ private:
     QWidget *m_faceCountRow = nullptr;
     QWidget *m_angleModeRow = nullptr;
     QWidget *m_slopeRow = nullptr;
-    QLabel *m_baseInfo = nullptr;
     QDoubleSpinBox *m_width = nullptr;
     QDoubleSpinBox *m_depth = nullptr;
     QDoubleSpinBox *m_height = nullptr;
