@@ -40,15 +40,12 @@ const std::array<Spectrum, 4> primitiveColors{
 const QString windowStyle = QStringLiteral(R"(
 QMainWindow, QWidget#central { background: #111820; color: #e8edf3; }
 QWidget { color: #e8edf3; font-size: 13px; }
-QFrame#header { background: #161f29; border-bottom: 1px solid #2b3946; }
 QFrame#panel { background: #18222d; border: 1px solid #2b3946; border-radius: 12px; }
 QFrame#viewportShell { background: #101923; border: 1px solid #2b3946; border-radius: 12px; }
-QLabel#title { font-size: 24px; font-weight: 700; }
 QLabel#heading { font-size: 15px; font-weight: 700; }
 QLabel#section { color: #a8cbcc; font-size: 12px; font-weight: 700; }
 QLabel#muted { color: #a4b6c7; }
 QLabel#notice { color: #fab78d; }
-QLabel#mark { color: #10221f; background: #8bdfcd; border-radius: 10px; font-weight: 800; font-size: 17px; }
 QPushButton {
     background: #243341; color: #edf3f8; border: 1px solid #364959;
     border-radius: 7px; padding: 7px 9px; min-height: 19px;
@@ -104,11 +101,8 @@ public:
 protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override
     {
-        QRadialGradient gradient(sceneRect().center(), std::max(sceneRect().width(), sceneRect().height()) * 0.62);
-        gradient.setColorAt(0, QColor("#223642"));
-        gradient.setColorAt(1, QColor("#101923"));
-        painter->fillRect(rect, gradient);
-        painter->setPen(QPen(QColor(133, 175, 192, 64), 1));
+        painter->fillRect(rect, QColor("#101923"));
+        painter->setPen(QPen(QColor(155, 155, 155, 40), 1));
         const auto center = sceneRect().center();
         constexpr int step = 24;
         for (double y = center.y() + std::floor((rect.top() - center.y()) / step) * step;
@@ -333,24 +327,8 @@ void MainWindow::buildInterface()
     root->setSpacing(0);
     setCentralWidget(central);
 
-    auto header = new QFrame(central);
-    header->setObjectName("header");
-    auto bar = new QHBoxLayout(header);
-    bar->setContentsMargins(24, 13, 24, 13);
-    bar->setSpacing(12);
-    auto mark = label("3D", header, "mark");
-    mark->setAlignment(Qt::AlignCenter);
-    mark->setFixedSize(43, 40);
-    bar->addWidget(mark);
-    bar->addWidget(label("Конструктор композиций", header, "title"));
-    bar->addStretch();
-    auto clear = new QPushButton("Очистить сцену", header);
-    clear->setObjectName("clearScene");
-    bar->addWidget(clear);
-    root->addWidget(header);
-
     auto workspace = new QHBoxLayout();
-    workspace->setContentsMargins(18, 17, 18, 10);
+    workspace->setContentsMargins(18, 14, 18, 10);
     workspace->setSpacing(14);
     root->addLayout(workspace, 1);
 
@@ -394,17 +372,22 @@ void MainWindow::buildInterface()
     centerLayout->setContentsMargins(1, 5, 1, 7);
     centerLayout->setSpacing(0);
     auto viewHeader = new QHBoxLayout();
-    viewHeader->setContentsMargins(15, 2, 12, 6);
-    viewHeader->addWidget(label("Вид с камеры", center, "heading"), 1);
+    viewHeader->setContentsMargins(12, 2, 12, 6);
+    viewHeader->setSpacing(12);
+    viewHeader->addStretch();
     auto wireframe = new QCheckBox("Каркас", center);
     wireframe->setObjectName("wireframe");
     viewHeader->addWidget(wireframe);
+    auto clear = new QPushButton("Очистить сцену", center);
+    clear->setObjectName("clearScene");
+    viewHeader->addWidget(clear);
     centerLayout->addLayout(viewHeader);
     m_view = new SceneView(center);
     m_view->setObjectName("sceneView");
     centerLayout->addWidget(m_view, 1);
-    m_hint = label({}, center, "muted");
+    m_hint = label("Перетащите сцену левой кнопкой мыши, чтобы повернуть композицию.", center, "muted");
     m_hint->setContentsMargins(15, 7, 10, 0);
+    m_hint->setWordWrap(true);
     centerLayout->addWidget(m_hint);
     workspace->addWidget(center, 1);
 
@@ -654,9 +637,7 @@ void MainWindow::updateList(int selectedRow)
     m_count->setText(QString("%1 / 3").arg(count));
     for (auto button : m_library)
         button->setEnabled(count < 3);
-    m_hint->setText(count ? "Перетащите сцену левой кнопкой мыши, чтобы повернуть композицию."
-                          : "Добавьте фигуру из библиотеки слева.");
-    m_hint->setWordWrap(true);
+    m_hint->setVisible(count > 0);
     m_view->viewport()->setCursor(count ? Qt::OpenHandCursor : Qt::ArrowCursor);
     showSelection();
     drawScene();
