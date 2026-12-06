@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <vector>
 #include <QLineF>
 #include <QGraphicsScene>
@@ -10,6 +11,7 @@
 
 class QGraphicsPixmapItem;
 class QImage;
+class QPainter;
 
 class QtDrawer : public BaseDrawer
 {
@@ -22,6 +24,7 @@ class QtDrawer : public BaseDrawer
         size_t getHeight() const noexcept override;
 
         void clear() override;
+        void setCoordinateProjection(const Transform &projection) override;
         void present(const RasterFrame &frame) override;
         void presentLines() override;
         void setColor(const QColor &newColor) noexcept;
@@ -36,6 +39,9 @@ class QtDrawer : public BaseDrawer
         };
 
         void publish(QImage image);
+        void paintCoordinateAxes(QPainter &painter, QSize size) const;
+
+        std::optional<Transform> m_coordinateProjection;
         std::vector<Stroke> m_lines;
         QColor m_color{189, 147, 249};
         std::shared_ptr<QGraphicsScene> m_scene;

@@ -15,10 +15,20 @@ void DrawManager::draw(std::shared_ptr<DrawVisitor> visitor)
     if (!m_drawer || !visitor || !camera)
         return;
     m_drawer->clear();
-    visitor->setCamera(camera->getImplementation());
+    const auto implementation = camera->getImplementation();
+    visitor->setCamera(implementation);
     visitor->setDrawer(m_drawer);
     const auto scene = ManagerSolution::getManager<SceneManager>();
-    visitor->setCompositionTransform(scene->compositionTransform());
+    const auto &composition = scene->compositionTransform();
+    visitor->setCompositionTransform(composition);
+
+    const double width = m_drawer->getWidth();
+    const double height = m_drawer->getHeight();
+    if (implementation && width > 0 && height > 0)
+    {
+        m_drawer->setCoordinateProjection(composition * implementation->getViewMatrix() *
+                                          implementation->getProjectionMatrix(width / height));
+    }
     scene->accept(visitor);
     visitor->presentFrame();
 }
