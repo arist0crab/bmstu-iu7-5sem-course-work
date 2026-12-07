@@ -115,19 +115,6 @@ void DrawManager::draw(std::shared_ptr<DrawVisitor> visitor)
         m_drawer->displayPreparedFrame();
 }
 
-FrameSize DrawManager::bufferSize(FrameSize viewport, bool interactive) const
-{
-    if (m_wireframe)
-        return viewport;
-
-    // Keep dragging responsive. Use more samples when the composition comes to rest.
-    const auto sampleLimit = interactive ? 2.0 : 4.0;
-    const auto area = static_cast<double>(viewport.width) * viewport.height;
-    const double scale = std::clamp(std::sqrt(16'000'000.0 / area), 1.0, sampleLimit);
-    return {static_cast<int>(std::lround(viewport.width * scale)),
-            static_cast<int>(std::lround(viewport.height * scale))};
-}
-
 std::shared_ptr<DrawVisitor> DrawManager::makeVisitor(FrameSize buffer) const
 {
     if (m_wireframe)
@@ -137,28 +124,28 @@ std::shared_ptr<DrawVisitor> DrawManager::makeVisitor(FrameSize buffer) const
     return std::make_shared<DrawSurfaceVisitor>(buffer.width, buffer.height, scene->light());
 }
 
-void DrawManager::drawScene(bool interactive)
+void DrawManager::drawScene()
 {
     if (!m_drawer || !m_drawer->getWidth() || !m_drawer->getHeight() ||
         !ManagerSolution::getManager<CameraManager>()->getActiveCamera())
         return;
 
     const FrameSize viewport{static_cast<int>(m_drawer->getWidth()), static_cast<int>(m_drawer->getHeight())};
-    draw(makeVisitor(bufferSize(viewport, interactive)));
+    draw(makeVisitor(viewport));
 }
 
-FrameMeasurements DrawManager::measureScene(bool interactive)
+FrameMeasurements DrawManager::measureScene()
 {
-    return measureFrames(m_drawer, interactive, false);
+    return measureFrames(m_drawer, false);
 }
 
 FrameMeasurements DrawManager::measureResolution(const std::shared_ptr<BaseDrawer> &target)
 {
-    return measureFrames(target, false, true);
+    return measureFrames(target, true);
 }
 
 FrameMeasurements DrawManager::measureFrames(const std::shared_ptr<BaseDrawer> &drawer,
-                                             bool interactive, bool fixedResolution)
+                                             bool reuseBuffers)
 {
     const auto camera = ManagerSolution::getManager<CameraManager>()->getActiveCamera();
     const auto implementation = camera ? camera->getImplementation() : nullptr;
@@ -166,23 +153,22 @@ FrameMeasurements DrawManager::measureFrames(const std::shared_ptr<BaseDrawer> &
         throw std::runtime_error("Область просмотра или камера недоступна.");
 
     const FrameSize viewport{static_cast<int>(drawer->getWidth()), static_cast<int>(drawer->getHeight())};
-    const FrameSize buffer = fixedResolution ? viewport : bufferSize(viewport, interactive);
     const auto scene = ManagerSolution::getManager<SceneManager>();
     const auto counts = std::make_shared<CountGeometry>();
     scene->accept(counts);
 
-    FrameMeasurements measurements{buffer, viewport, m_wireframe, counts->objects, counts->faces,
+    FrameMeasurements measurements{viewport, viewport, m_wireframe, counts->objects, counts->faces,
                                    measureCube(*scene, *implementation, viewport), {}};
 
     // A fixed-resolution test reserves its color and depth buffers before any warm-up.
-    const auto reusableVisitor = fixedResolution ? makeVisitor(buffer) : nullptr;
+    const auto reusableVisitor = reuseBuffers ? makeVisitor(viewport) : nullptr;
     constexpr int warmupCount = 10;
     for (int repeat = -warmupCount; repeat < static_cast<int>(measurements.nanoseconds.size()); ++repeat)
     {
         QElapsedTimer timer;
         if (repeat >= 0)
             timer.start();
-        const auto visitor = reusableVisitor ? reusableVisitor : makeVisitor(buffer);
+        const auto visitor = reusableVisitor ? reusableVisitor : makeVisitor(viewport);
         if (reusableVisitor)
             visitor->clearFrame();
         if (!buildFrame(visitor, drawer))

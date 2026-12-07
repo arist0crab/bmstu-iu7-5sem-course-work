@@ -30,12 +30,8 @@ class InitSceneCommand : public SceneCommand
 class DrawSceneCommand : public SceneCommand
 {
     public:
-        explicit DrawSceneCommand(bool interactive = false) : m_interactive(interactive) {}
         void execute() override;
-
-    private:
-        bool m_interactive;
-}; 
+};
 
 class ClearSceneCommand : public SceneCommand
 {

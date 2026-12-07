@@ -55,16 +55,16 @@ void QtDrawer::present(const RasterFrame &frame)
     const QImage image(reinterpret_cast<const uchar *>(frame.pixels().data()),
                        frame.width(), frame.height(), frame.width() * 4,
                        QImage::Format_ARGB32_Premultiplied);
-    const auto size = QSize(getWidth(), getHeight());
-    if (!m_scene && image.size() == size)
+    if (m_scene)
     {
-        std::memcpy(m_preparedFrame.bits(), frame.pixels().data(),
-                    frame.pixels().size() * sizeof(std::uint32_t));
+        m_preparedFrame = image.copy();
     }
     else
     {
-        m_preparedFrame = image.size() == size ? image.copy()
-            : image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        if (image.size() != m_preparedFrame.size())
+            throw std::invalid_argument("Размер растрового кадра не совпадает с размером целевого буфера.");
+        std::memcpy(m_preparedFrame.bits(), frame.pixels().data(),
+                    frame.pixels().size() * sizeof(std::uint32_t));
     }
     paintOverlays(m_preparedFrame);
 }

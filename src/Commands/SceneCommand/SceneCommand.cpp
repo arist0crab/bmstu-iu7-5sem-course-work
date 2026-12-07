@@ -12,7 +12,7 @@ void InitSceneCommand::execute()
 
 void DrawSceneCommand::execute()
 {
-    m_drawManager->drawScene(m_interactive);
+    m_drawManager->drawScene();
 }
 
 ClearSceneCommand::ClearSceneCommand() : m_action(&SceneManager::clear) {}

@@ -831,7 +831,7 @@ void MainWindow::drawScene()
 {
     const auto area = m_view->viewport()->size();
     m_scene->setSceneRect(0, 0, area.width(), area.height());
-    m_facade.execute(std::make_shared<DrawSceneCommand>(m_dragPosition.has_value()));
+    m_facade.execute(std::make_shared<DrawSceneCommand>());
 }
 
 
@@ -842,7 +842,7 @@ void MainWindow::measureFrames()
         const auto area = m_view->viewport()->size();
         m_scene->setSceneRect(0, 0, area.width(), area.height());
         const auto manager = ManagerSolution::getManager<DrawManager>();
-        const auto measurements = manager->measureScene(m_dragPosition.has_value());
+        const auto measurements = manager->measureScene();
         const auto path = appendMeasurements(measurements);
         qInfo().noquote() << "Замер кадров завершён. CSV" << path;
     }
