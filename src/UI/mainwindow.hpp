@@ -43,6 +43,7 @@ private:
     std::shared_ptr<PrimitiveModel> selectedPrimitive() const;
     void applyObject();
     void drawScene();
+    void measureFrames();
     void runAction(const std::function<void()> &action);
 
     Facade m_facade;

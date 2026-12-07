@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 QtDrawer::QtDrawer(std::shared_ptr<QGraphicsScene> scene)
     : m_scene(std::move(scene)), m_item(std::make_unique<QGraphicsPixmapItem>())
@@ -46,7 +47,7 @@ void QtDrawer::present(const RasterFrame &frame)
                        frame.width(), frame.height(), frame.width() * 4,
                        QImage::Format_ARGB32_Premultiplied);
     const auto size = QSize(getWidth(), getHeight());
-    publish(image.size() == size ? image.copy()
+    prepare(image.size() == size ? image.copy()
                                 : image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
 }
 
@@ -54,10 +55,10 @@ void QtDrawer::presentLines()
 {
     QImage frame(getWidth(), getHeight(), QImage::Format_ARGB32_Premultiplied);
     frame.fill(Qt::transparent);
-    publish(std::move(frame));
+    prepare(std::move(frame));
 }
 
-void QtDrawer::publish(QImage image)
+void QtDrawer::prepare(QImage image)
 {
     if (!m_lines.empty() || m_coordinateProjection)
     {
@@ -72,7 +73,17 @@ void QtDrawer::publish(QImage image)
             paintCoordinateAxes(painter, image.size());
     }
 
-    m_item->setPixmap(QPixmap::fromImage(std::move(image)));
+    m_preparedFrame = std::move(image);
+}
+
+void QtDrawer::displayPreparedFrame()
+{
+    m_item->setPixmap(QPixmap::fromImage(std::exchange(m_preparedFrame, QImage{})));
+}
+
+void QtDrawer::discardPreparedFrame()
+{
+    m_preparedFrame = QImage{};
 }
 
 void QtDrawer::paintCoordinateAxes(QPainter &painter, QSize size) const

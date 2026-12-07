@@ -5,12 +5,12 @@
 #include <vector>
 #include <QLineF>
 #include <QGraphicsScene>
+#include <QImage>
 #include "BaseDrawer.hpp"
 
 
 
 class QGraphicsPixmapItem;
-class QImage;
 class QPainter;
 
 class QtDrawer : public BaseDrawer
@@ -27,6 +27,8 @@ class QtDrawer : public BaseDrawer
         void setCoordinateProjection(const Transform &projection) override;
         void present(const RasterFrame &frame) override;
         void presentLines() override;
+        void displayPreparedFrame() override;
+        void discardPreparedFrame() override;
         void setColor(const QColor &newColor) noexcept;
         void drawLine(const Vertex &v1, const Vertex &v2) override;
         void drawLine(const double x1, const double y1, const double x2, const double y2) override;
@@ -38,9 +40,10 @@ class QtDrawer : public BaseDrawer
             QColor color;
         };
 
-        void publish(QImage image);
+        void prepare(QImage image);
         void paintCoordinateAxes(QPainter &painter, QSize size) const;
 
+        QImage m_preparedFrame;
         std::optional<Transform> m_coordinateProjection;
         std::vector<Stroke> m_lines;
         QColor m_color{189, 147, 249};

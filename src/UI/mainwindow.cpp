@@ -7,12 +7,17 @@
 #include "SceneCommand.hpp"
 
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QDoubleSpinBox>
+#include <QDebug>
+#include <QDir>
 #include <QEvent>
+#include <QFile>
 #include <QFrame>
 #include <QGraphicsView>
 #include <QLabel>
 #include <QListWidget>
+#include <QLockFile>
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QSpinBox>
@@ -22,12 +27,15 @@
 #include <QPalette>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTimer>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace
 {
@@ -246,11 +254,73 @@ QWidget *scrollPanel(QWidget *contents)
     return scroll;
 }
 
+
+QString appendMeasurements(const FrameMeasurements &measurements)
+{
+    const auto directory = QCoreApplication::applicationDirPath();
+    if (directory.isEmpty())
+        throw std::runtime_error("Не удалось определить папку исполняемого файла.");
+
+    const auto path = QDir(directory).filePath("frame-benchmark.csv");
+    QLockFile lock(path + ".lock");
+    if (!lock.tryLock(1000))
+        throw std::runtime_error("Не удалось заблокировать CSV для записи.");
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Append))
+        throw std::runtime_error(file.errorString().toStdString());
+
+    const auto initialSize = file.size();
+    QByteArray data;
+    if (initialSize == 0)
+    {
+        data = "series_id,repeat,frame_ms,buffer_width_px,buffer_height_px,mode,objects,faces,"
+               "viewport_width_px,viewport_height_px,cube_width_px,cube_height_px,cube_area_fraction\n";
+    }
+
+    const auto series = QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
+    QByteArray fields = "," + QByteArray::number(measurements.buffer.width)
+                      + "," + QByteArray::number(measurements.buffer.height)
+                      + "," + (measurements.wireframe ? "wireframe" : "gouraud")
+                      + "," + QByteArray::number(static_cast<qulonglong>(measurements.objectCount))
+                      + "," + QByteArray::number(static_cast<qulonglong>(measurements.faceCount))
+                      + "," + QByteArray::number(measurements.viewport.width)
+                      + "," + QByteArray::number(measurements.viewport.height);
+    if (const auto &cube = measurements.cubeProjection)
+    {
+        fields += "," + QByteArray::number(cube->widthPixels, 'f', 6)
+                + "," + QByteArray::number(cube->heightPixels, 'f', 6)
+                + "," + QByteArray::number(cube->areaFraction, 'f', 9);
+    }
+    else
+        fields += ",,,";
+    fields += '\n';
+
+    for (size_t repeat = 0; repeat < measurements.nanoseconds.size(); ++repeat)
+    {
+        data += series + "," + QByteArray::number(static_cast<int>(repeat + 1)) + ",";
+        data += QByteArray::number(measurements.nanoseconds[repeat] / 1'000'000.0, 'f', 6);
+        data += fields;
+    }
+
+    if (file.write(data) != data.size() || !file.flush())
+    {
+        const auto error = file.errorString();
+        file.resize(initialSize);
+        throw std::runtime_error(error.toStdString());
+    }
+    return path;
+}
+
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     buildInterface();
+    auto *measure = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B"),
+                                               QKeySequence::PortableText), this);
+    measure->setAutoRepeat(false);
+    connect(measure, &QShortcut::activated, this, &MainWindow::measureFrames);
     m_facade.execute(std::make_shared<InitSceneCommand>());
     m_facade.execute(std::make_shared<ClearSceneCommand>());
     updateList(-1);
@@ -757,6 +827,24 @@ void MainWindow::drawScene()
     const auto area = m_view->viewport()->size();
     m_scene->setSceneRect(0, 0, area.width(), area.height());
     m_facade.execute(std::make_shared<DrawSceneCommand>(m_dragPosition.has_value()));
+}
+
+
+void MainWindow::measureFrames()
+{
+    try
+    {
+        const auto area = m_view->viewport()->size();
+        m_scene->setSceneRect(0, 0, area.width(), area.height());
+        const auto manager = ManagerSolution::getManager<DrawManager>();
+        const auto measurements = manager->measureScene(m_dragPosition.has_value());
+        const auto path = appendMeasurements(measurements);
+        qInfo().noquote() << "Замер кадров завершён. CSV" << path;
+    }
+    catch (const std::exception &error)
+    {
+        qWarning().noquote() << "Замер кадров не завершён." << QString::fromUtf8(error.what());
+    }
 }
 
 void MainWindow::runAction(const std::function<void()> &action)

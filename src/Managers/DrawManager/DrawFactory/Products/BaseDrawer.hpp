@@ -21,4 +21,6 @@ class BaseDrawer
         virtual void setCoordinateProjection(const Transform &) {}
         virtual void present(const RasterFrame &) {}
         virtual void presentLines() {}
+        virtual void displayPreparedFrame() {}
+        virtual void discardPreparedFrame() {}
 };
