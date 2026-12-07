@@ -67,6 +67,12 @@ RasterFrame::RasterFrame(int width, int height)
       m_pixels(static_cast<size_t>(width) * height, 0),
       m_depth(m_pixels.size(), std::numeric_limits<double>::infinity()) {}
 
+void RasterFrame::clear()
+{
+    std::fill(m_pixels.begin(), m_pixels.end(), 0);
+    std::fill(m_depth.begin(), m_depth.end(), std::numeric_limits<double>::infinity());
+}
+
 bool RasterFrame::clipLine(Vertex &a, Vertex &b)
 {
     for (int plane = 0; plane < 6; ++plane)

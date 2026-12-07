@@ -3,6 +3,7 @@
 #include "CameraCommand.hpp"
 #include "DrawManager.hpp"
 #include "ObjectCommand.hpp"
+#include "QtDrawer.hpp"
 #include "QtDrawerFactory.hpp"
 #include "SceneCommand.hpp"
 
@@ -321,6 +322,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                                                QKeySequence::PortableText), this);
     measure->setAutoRepeat(false);
     connect(measure, &QShortcut::activated, this, &MainWindow::measureFrames);
+    auto *measureSizes = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+R"),
+                                                   QKeySequence::PortableText), this);
+    measureSizes->setAutoRepeat(false);
+    connect(measureSizes, &QShortcut::activated, this, &MainWindow::measureResolutions);
     m_facade.execute(std::make_shared<InitSceneCommand>());
     m_facade.execute(std::make_shared<ClearSceneCommand>());
     updateList(-1);
@@ -844,6 +849,26 @@ void MainWindow::measureFrames()
     catch (const std::exception &error)
     {
         qWarning().noquote() << "Замер кадров не завершён." << QString::fromUtf8(error.what());
+    }
+}
+
+void MainWindow::measureResolutions()
+{
+    constexpr std::array<FrameSize, 5> sizes{{{320, 240}, {480, 360}, {640, 480}, {800, 600}, {960, 720}}};
+    try
+    {
+        const auto manager = ManagerSolution::getManager<DrawManager>();
+        QString path;
+        for (const auto size : sizes)
+        {
+            const auto target = std::make_shared<QtDrawer>(size.width, size.height);
+            path = appendMeasurements(manager->measureResolution(target));
+        }
+        qInfo().noquote() << "Замер по пяти разрешениям завершён. CSV" << path;
+    }
+    catch (const std::exception &error)
+    {
+        qWarning().noquote() << "Замер по разрешениям не завершён." << QString::fromUtf8(error.what());
     }
 }
 

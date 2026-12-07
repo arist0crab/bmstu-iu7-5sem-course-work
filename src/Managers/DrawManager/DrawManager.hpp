@@ -46,12 +46,16 @@ class DrawManager : public BaseManager
         void draw(std::shared_ptr<DrawVisitor> visitor);
         void drawScene(bool interactive = false);
         FrameMeasurements measureScene(bool interactive = false);
+        FrameMeasurements measureResolution(const std::shared_ptr<BaseDrawer> &target);
         void setWireframe(bool enabled) noexcept { m_wireframe = enabled; }
 
     private:
         FrameSize bufferSize(FrameSize viewport, bool interactive) const;
         std::shared_ptr<DrawVisitor> makeVisitor(FrameSize buffer) const;
-        bool buildFrame(const std::shared_ptr<DrawVisitor> &visitor);
+        bool buildFrame(const std::shared_ptr<DrawVisitor> &visitor,
+                        const std::shared_ptr<BaseDrawer> &drawer);
+        FrameMeasurements measureFrames(const std::shared_ptr<BaseDrawer> &drawer,
+                                        bool interactive, bool fixedResolution);
 
         std::shared_ptr<BaseDrawer> m_drawer;
         bool m_wireframe = false;

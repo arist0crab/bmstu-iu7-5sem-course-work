@@ -10,6 +10,7 @@ public:
     void visit(BaseCameraImplementation &) const override {}
     void visit(BaseStructure &structure) const override;
     void visit(SurfaceStructure &structure) const override;
+    void clearFrame() override { m_frame.clear(); }
     void presentFrame() const override { m_drawer->present(m_frame); }
     const RasterFrame &frame() const noexcept { return m_frame; }
 

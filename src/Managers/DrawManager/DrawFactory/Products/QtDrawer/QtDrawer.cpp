@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
+#include <stdexcept>
 #include <utility>
 
 QtDrawer::QtDrawer(std::shared_ptr<QGraphicsScene> scene)
@@ -18,16 +20,23 @@ QtDrawer::QtDrawer(std::shared_ptr<QGraphicsScene> scene)
     m_scene->addItem(m_item.get());
 }
 
+QtDrawer::QtDrawer(int width, int height)
+    : m_preparedFrame(width, height, QImage::Format_ARGB32_Premultiplied)
+{
+    if (m_preparedFrame.isNull())
+        throw std::runtime_error("Не удалось выделить буфер кадра.");
+}
+
 QtDrawer::~QtDrawer() = default;
 
 size_t QtDrawer::getWidth() const noexcept
 {
-    return static_cast<size_t>(m_scene->width());
+    return static_cast<size_t>(m_scene ? m_scene->width() : m_preparedFrame.width());
 }
 
 size_t QtDrawer::getHeight() const noexcept
 {
-    return static_cast<size_t>(m_scene->height());
+    return static_cast<size_t>(m_scene ? m_scene->height() : m_preparedFrame.height());
 }
 
 void QtDrawer::clear()
@@ -47,18 +56,28 @@ void QtDrawer::present(const RasterFrame &frame)
                        frame.width(), frame.height(), frame.width() * 4,
                        QImage::Format_ARGB32_Premultiplied);
     const auto size = QSize(getWidth(), getHeight());
-    prepare(image.size() == size ? image.copy()
-                                : image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    if (!m_scene && image.size() == size)
+    {
+        std::memcpy(m_preparedFrame.bits(), frame.pixels().data(),
+                    frame.pixels().size() * sizeof(std::uint32_t));
+    }
+    else
+    {
+        m_preparedFrame = image.size() == size ? image.copy()
+            : image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    paintOverlays(m_preparedFrame);
 }
 
 void QtDrawer::presentLines()
 {
-    QImage frame(getWidth(), getHeight(), QImage::Format_ARGB32_Premultiplied);
-    frame.fill(Qt::transparent);
-    prepare(std::move(frame));
+    if (m_scene)
+        m_preparedFrame = QImage(getWidth(), getHeight(), QImage::Format_ARGB32_Premultiplied);
+    m_preparedFrame.fill(Qt::transparent);
+    paintOverlays(m_preparedFrame);
 }
 
-void QtDrawer::prepare(QImage image)
+void QtDrawer::paintOverlays(QImage &image) const
 {
     if (!m_lines.empty() || m_coordinateProjection)
     {
@@ -72,18 +91,18 @@ void QtDrawer::prepare(QImage image)
         if (m_coordinateProjection)
             paintCoordinateAxes(painter, image.size());
     }
-
-    m_preparedFrame = std::move(image);
 }
 
 void QtDrawer::displayPreparedFrame()
 {
-    m_item->setPixmap(QPixmap::fromImage(std::exchange(m_preparedFrame, QImage{})));
+    if (m_item)
+        m_item->setPixmap(QPixmap::fromImage(std::exchange(m_preparedFrame, QImage{})));
 }
 
 void QtDrawer::discardPreparedFrame()
 {
-    m_preparedFrame = QImage{};
+    if (m_scene)
+        m_preparedFrame = QImage{};
 }
 
 void QtDrawer::paintCoordinateAxes(QPainter &painter, QSize size) const

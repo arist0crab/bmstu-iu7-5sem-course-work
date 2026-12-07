@@ -18,6 +18,7 @@ class QtDrawer : public BaseDrawer
     public:
         QtDrawer() = delete;
         QtDrawer(std::shared_ptr<QGraphicsScene> scene);
+        QtDrawer(int width, int height);
         ~QtDrawer() override;
 
         size_t getWidth() const noexcept override;
@@ -40,7 +41,7 @@ class QtDrawer : public BaseDrawer
             QColor color;
         };
 
-        void prepare(QImage image);
+        void paintOverlays(QImage &image) const;
         void paintCoordinateAxes(QPainter &painter, QSize size) const;
 
         QImage m_preparedFrame;

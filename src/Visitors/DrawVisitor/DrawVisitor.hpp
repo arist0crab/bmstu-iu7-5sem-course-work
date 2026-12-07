@@ -13,6 +13,7 @@ class DrawVisitor : public BaseVisitor
         virtual ~DrawVisitor() override = default;
 
         void setCamera(std::shared_ptr<BaseCameraImplementation> camera) { m_camera = camera; }
+        virtual void clearFrame() {}
         virtual void presentFrame() const { m_drawer->presentLines(); }
 
         void setDrawer(std::shared_ptr<BaseDrawer> drawer) { m_drawer = drawer; }

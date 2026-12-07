@@ -44,6 +44,7 @@ private:
     void applyObject();
     void drawScene();
     void measureFrames();
+    void measureResolutions();
     void runAction(const std::function<void()> &action);
 
     Facade m_facade;

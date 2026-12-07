@@ -82,25 +82,26 @@ void DrawManager::setDrawer(std::shared_ptr<BaseDrawer> drawer)
     m_drawer = std::move(drawer);
 }
 
-bool DrawManager::buildFrame(const std::shared_ptr<DrawVisitor> &visitor)
+bool DrawManager::buildFrame(const std::shared_ptr<DrawVisitor> &visitor,
+                             const std::shared_ptr<BaseDrawer> &drawer)
 {
     const auto camera = ManagerSolution::getManager<CameraManager>()->getActiveCamera();
-    if (!m_drawer || !visitor || !camera)
+    if (!drawer || !visitor || !camera)
         return false;
 
     const auto implementation = camera->getImplementation();
-    m_drawer->clear();
+    drawer->clear();
     visitor->setCamera(implementation);
-    visitor->setDrawer(m_drawer);
+    visitor->setDrawer(drawer);
     const auto scene = ManagerSolution::getManager<SceneManager>();
     const auto &composition = scene->compositionTransform();
     visitor->setCompositionTransform(composition);
 
-    const double width = m_drawer->getWidth();
-    const double height = m_drawer->getHeight();
+    const double width = drawer->getWidth();
+    const double height = drawer->getHeight();
     if (implementation && width > 0 && height > 0)
     {
-        m_drawer->setCoordinateProjection(composition * implementation->getViewMatrix() *
+        drawer->setCoordinateProjection(composition * implementation->getViewMatrix() *
                                           implementation->getProjectionMatrix(width / height));
     }
     scene->accept(visitor);
@@ -110,7 +111,7 @@ bool DrawManager::buildFrame(const std::shared_ptr<DrawVisitor> &visitor)
 
 void DrawManager::draw(std::shared_ptr<DrawVisitor> visitor)
 {
-    if (buildFrame(visitor))
+    if (buildFrame(visitor, m_drawer))
         m_drawer->displayPreparedFrame();
 }
 
@@ -148,13 +149,24 @@ void DrawManager::drawScene(bool interactive)
 
 FrameMeasurements DrawManager::measureScene(bool interactive)
 {
+    return measureFrames(m_drawer, interactive, false);
+}
+
+FrameMeasurements DrawManager::measureResolution(const std::shared_ptr<BaseDrawer> &target)
+{
+    return measureFrames(target, false, true);
+}
+
+FrameMeasurements DrawManager::measureFrames(const std::shared_ptr<BaseDrawer> &drawer,
+                                             bool interactive, bool fixedResolution)
+{
     const auto camera = ManagerSolution::getManager<CameraManager>()->getActiveCamera();
     const auto implementation = camera ? camera->getImplementation() : nullptr;
-    if (!m_drawer || !m_drawer->getWidth() || !m_drawer->getHeight() || !implementation)
+    if (!drawer || !drawer->getWidth() || !drawer->getHeight() || !implementation)
         throw std::runtime_error("Область просмотра или камера недоступна.");
 
-    const FrameSize viewport{static_cast<int>(m_drawer->getWidth()), static_cast<int>(m_drawer->getHeight())};
-    const FrameSize buffer = bufferSize(viewport, interactive);
+    const FrameSize viewport{static_cast<int>(drawer->getWidth()), static_cast<int>(drawer->getHeight())};
+    const FrameSize buffer = fixedResolution ? viewport : bufferSize(viewport, interactive);
     const auto scene = ManagerSolution::getManager<SceneManager>();
     const auto counts = std::make_shared<CountGeometry>();
     scene->accept(counts);
@@ -162,18 +174,22 @@ FrameMeasurements DrawManager::measureScene(bool interactive)
     FrameMeasurements measurements{buffer, viewport, m_wireframe, counts->objects, counts->faces,
                                    measureCube(*scene, *implementation, viewport), {}};
 
+    // A fixed-resolution test reserves its color and depth buffers before any warm-up.
+    const auto reusableVisitor = fixedResolution ? makeVisitor(buffer) : nullptr;
     constexpr int warmupCount = 10;
     for (int repeat = -warmupCount; repeat < static_cast<int>(measurements.nanoseconds.size()); ++repeat)
     {
         QElapsedTimer timer;
         if (repeat >= 0)
             timer.start();
-        const auto visitor = makeVisitor(buffer);
-        if (!buildFrame(visitor))
+        const auto visitor = reusableVisitor ? reusableVisitor : makeVisitor(buffer);
+        if (reusableVisitor)
+            visitor->clearFrame();
+        if (!buildFrame(visitor, drawer))
             throw std::runtime_error("Не удалось построить кадр для замера.");
         if (repeat >= 0)
             measurements.nanoseconds[repeat] = timer.nsecsElapsed();
-        m_drawer->discardPreparedFrame();
+        drawer->discardPreparedFrame();
     }
     return measurements;
 }

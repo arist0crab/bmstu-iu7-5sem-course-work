@@ -28,6 +28,7 @@ public:
     RasterFrame(int width, int height);
     static bool clipLine(Vertex &a, Vertex &b);
 
+    void clear();
     void fill(const std::vector<ClipVertex> &polygon, const SpecularLighting *gloss = nullptr);
     int width() const noexcept { return m_width; }
     int height() const noexcept { return m_height; }
