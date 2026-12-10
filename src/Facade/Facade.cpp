@@ -17,10 +17,15 @@ Facade::Facade()
     m_cameraManager = ManagerSolution::getManager<CameraManager>();
 }
 
-void Facade::execute(std::shared_ptr<BaseCommand> command)
+void Facade::execute(BaseCommand &command) const
+{
+    command.setManagers(m_drawManager, m_loadManager, m_sceneManager, m_transformManager, m_cameraManager);
+    command.execute();
+}
+
+void Facade::execute(std::shared_ptr<BaseCommand> command) const
 {
     if (!command)
         throw std::invalid_argument("Команда не задана.");
-    command->setManagers(m_drawManager, m_loadManager, m_sceneManager, m_transformManager, m_cameraManager);
-    command->execute();
+    execute(*command);
 }

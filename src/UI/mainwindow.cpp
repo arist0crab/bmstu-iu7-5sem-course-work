@@ -1,7 +1,6 @@
 #include "mainwindow.hpp"
 
 #include "CameraCommand.hpp"
-#include "DrawManager.hpp"
 #include "ObjectCommand.hpp"
 #include "QtDrawer.hpp"
 #include "QtDrawerFactory.hpp"
@@ -333,7 +332,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
 MainWindow::~MainWindow()
 {
-    ManagerSolution::getManager<DrawManager>()->setDrawer(nullptr);
+    SetDrawerCommand command(nullptr);
+    m_facade.execute(command);
 }
 
 void MainWindow::buildInterface()
@@ -441,7 +441,8 @@ void MainWindow::buildInterface()
     m_scene = std::make_shared<QGraphicsScene>();
     m_view->setScene(m_scene.get());
     m_view->viewport()->installEventFilter(this);
-    ManagerSolution::getManager<DrawManager>()->setDrawer(QtDrawerFactory(m_scene).createDrawer());
+    SetDrawerCommand setDrawer(QtDrawerFactory(m_scene).createDrawer());
+    m_facade.execute(setDrawer);
 
     m_redraw = new QTimer(this);
     m_redraw->setSingleShot(true);
@@ -465,7 +466,8 @@ void MainWindow::buildInterface()
         });
     });
     connect(wireframe, &QCheckBox::toggled, this, [this](bool checked) {
-        ManagerSolution::getManager<DrawManager>()->setWireframe(checked);
+        SetWireframeCommand command(checked);
+        m_facade.execute(command);
         drawScene();
     });
 }
@@ -519,12 +521,12 @@ QWidget *MainWindow::buildObjectPanel()
     m_roughness->setToolTip("Меньше — яркий и узкий блик. Больше — широкий и слабый блик.");
     field(material, "Шероховатость", m_roughness);
     connect(m_roughness, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double value) {
-        const auto primitive = selectedPrimitive();
-        if (!primitive)
+        const auto selected = selectedPrimitiveSettings();
+        if (!selected)
             return;
 
-        runAction([this, primitive, value] {
-            auto settings = primitive->settings();
+        runAction([this, selected, value] {
+            auto settings = *selected;
             settings.material.roughness = value;
             m_facade.execute(std::make_shared<EditPrimitiveCommand>(m_objects->currentRow(), settings));
             if (!m_redraw->isActive())
@@ -673,8 +675,8 @@ void MainWindow::updateList(int selectedRow)
 void MainWindow::showSelection()
 {
     const int row = m_objects->currentRow();
-    const auto primitive = selectedPrimitive();
-    const bool selected = primitive != nullptr;
+    const auto settings = selectedPrimitiveSettings();
+    const bool selected = settings.has_value();
     m_remove->setEnabled(selected);
     m_apply->setEnabled(selected);
     m_geometry->setVisible(selected);
@@ -690,8 +692,8 @@ void MainWindow::showSelection()
     }
 
     m_selection->setText(m_names[row]);
-    const auto &s = primitive->settings();
-    showVector(m_objectPosition, primitive->getCenter());
+    const auto &s = *settings;
+    showVector(m_objectPosition, s.position);
     showVector(m_objectRotation, s.rotation);
     m_width->setValue(s.width);
     m_height->setValue(s.height);
@@ -714,10 +716,10 @@ void MainWindow::showSelection()
 
 void MainWindow::updateGeometryFields()
 {
-    const auto primitive = selectedPrimitive();
-    if (!primitive)
+    const auto settings = selectedPrimitiveSettings();
+    if (!settings)
         return;
-    const auto kind = primitive->settings().kind;
+    const auto kind = settings->kind;
     const bool pyramid = kind == PrimitiveKind::Pyramid;
     const bool prism = kind == PrimitiveKind::Prism;
     const bool cube = kind == PrimitiveKind::Cube;
@@ -739,11 +741,11 @@ void MainWindow::updateGeometryFields()
 void MainWindow::applyObject()
 {
     const int row = m_objects->currentRow();
-    const auto primitive = selectedPrimitive();
-    if (!primitive)
+    const auto selected = selectedPrimitiveSettings();
+    if (!selected)
         return;
-    runAction([this, row, primitive] {
-        auto s = primitive->settings();
+    runAction([this, row, selected] {
+        auto s = *selected;
         s.width = m_width->value();
         s.height = m_height->value();
         s.depth = m_depth->value();
@@ -761,13 +763,14 @@ void MainWindow::applyObject()
     });
 }
 
-std::shared_ptr<PrimitiveModel> MainWindow::selectedPrimitive() const
+std::optional<PrimitiveSettings> MainWindow::selectedPrimitiveSettings() const
 {
     const int row = m_objects->currentRow();
     if (row < 0)
-        return {};
-    return std::dynamic_pointer_cast<PrimitiveModel>(
-        ManagerSolution::getManager<SceneManager>()->getObject(row));
+        return std::nullopt;
+    GetPrimitiveSettingsCommand command(row);
+    m_facade.execute(command);
+    return command.result();
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -841,9 +844,9 @@ void MainWindow::measureFrames()
     {
         const auto area = m_view->viewport()->size();
         m_scene->setSceneRect(0, 0, area.width(), area.height());
-        const auto manager = ManagerSolution::getManager<DrawManager>();
-        const auto measurements = manager->measureScene();
-        const auto path = appendMeasurements(measurements);
+        MeasureSceneCommand command;
+        m_facade.execute(command);
+        const auto path = appendMeasurements(command.result());
         qInfo().noquote() << "Замер кадров завершён. CSV" << path;
     }
     catch (const std::exception &error)
@@ -857,12 +860,12 @@ void MainWindow::measureResolutions()
     constexpr std::array<FrameSize, 5> sizes{{{320, 240}, {480, 360}, {640, 480}, {800, 600}, {960, 720}}};
     try
     {
-        const auto manager = ManagerSolution::getManager<DrawManager>();
         QString path;
         for (const auto size : sizes)
         {
-            const auto target = std::make_shared<QtDrawer>(size.width, size.height);
-            path = appendMeasurements(manager->measureResolution(target));
+            MeasureResolutionCommand command(std::make_shared<QtDrawer>(size.width, size.height));
+            m_facade.execute(command);
+            path = appendMeasurements(command.result());
         }
         qInfo().noquote() << "Замер по пяти разрешениям завершён. CSV" << path;
     }

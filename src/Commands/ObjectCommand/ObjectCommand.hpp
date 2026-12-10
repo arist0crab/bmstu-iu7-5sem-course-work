@@ -126,3 +126,15 @@ private:
     std::optional<size_t> m_id;
     PrimitiveSettings m_settings;
 };
+
+class GetPrimitiveSettingsCommand final : public ObjectCommand
+{
+public:
+    explicit GetPrimitiveSettingsCommand(size_t id) : m_id(id) {}
+    void execute() override;
+    const std::optional<PrimitiveSettings> &result() const noexcept { return m_result; }
+
+private:
+    size_t m_id;
+    std::optional<PrimitiveSettings> m_result;
+};

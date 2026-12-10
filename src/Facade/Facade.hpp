@@ -16,7 +16,8 @@ class Facade
         Facade();
         ~Facade() = default;
 
-        void execute(std::shared_ptr<BaseCommand> command);
+        void execute(BaseCommand &command) const;
+        void execute(std::shared_ptr<BaseCommand> command) const;
 
     private:
         std::shared_ptr<DrawManager> m_drawManager;

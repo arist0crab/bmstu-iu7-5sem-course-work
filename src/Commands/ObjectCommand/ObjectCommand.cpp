@@ -59,3 +59,16 @@ void EditPrimitiveCommand::execute()
     else
         m_sceneManager->addPrimitive(m_settings);
 }
+
+void GetPrimitiveSettingsCommand::execute()
+{
+    const auto primitive = std::dynamic_pointer_cast<PrimitiveModel>(m_sceneManager->getObject(m_id));
+    if (!primitive)
+    {
+        m_result.reset();
+        return;
+    }
+
+    m_result = primitive->settings();
+    m_result->position = primitive->getCenter();
+}

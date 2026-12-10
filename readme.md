@@ -16,14 +16,6 @@ ctest --test-dir build -C Release --output-on-failure
 
 Готовая сборка в каталоге `linux-x86_64` создана и проверена в Debian 13 с Qt 6.8.2. Для неё нужны совместимые системные библиотеки Qt Widgets и C++. На других системах соберите проект из исходников.
 
-Для проверки покрытия выполнить:
-
-```sh
-cmake -S . -B build-coverage -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_CXX_COMPILER=g++ -DENABLE_COVERAGE=ON
-cmake --build build-coverage --target coverage
-```
-
 ## Измерение покрытия
 
 Для измерения нужны GCC с утилитой gcov и установленный gcovr. Сборку с измерением покрытия выполняйте в отдельном каталоге.

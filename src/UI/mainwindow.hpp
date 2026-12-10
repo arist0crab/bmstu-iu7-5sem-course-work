@@ -40,7 +40,7 @@ private:
     void updateList(int selectedRow);
     void showSelection();
     void updateGeometryFields();
-    std::shared_ptr<PrimitiveModel> selectedPrimitive() const;
+    std::optional<PrimitiveSettings> selectedPrimitiveSettings() const;
     void applyObject();
     void drawScene();
     void measureFrames();

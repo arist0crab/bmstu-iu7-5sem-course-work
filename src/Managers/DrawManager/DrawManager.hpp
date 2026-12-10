@@ -1,40 +1,14 @@
 #pragma once
 
-#include <array>
-#include <cstdint>
 #include <memory>
-#include <optional>
 #include "BaseManager.hpp"
 #include "BaseDrawer.hpp"
 #include "DrawCarcassVisitor.hpp"
 #include "DrawVisitor.hpp"
+#include "FrameMeasurements.hpp"
 #include "ManagerSolution.hpp"
 #include "CameraManager.hpp"
 #include "SceneManager.hpp"
-
-struct FrameSize
-{
-    int width;
-    int height;
-};
-
-struct CubeProjection
-{
-    double widthPixels;
-    double heightPixels;
-    double areaFraction;
-};
-
-struct FrameMeasurements
-{
-    FrameSize buffer;
-    FrameSize viewport;
-    bool wireframe;
-    size_t objectCount;
-    size_t faceCount;
-    std::optional<CubeProjection> cubeProjection;
-    std::array<std::int64_t, 100> nanoseconds;
-};
 
 class DrawManager : public BaseManager
 {
