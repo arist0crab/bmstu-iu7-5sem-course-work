@@ -5,8 +5,7 @@
 #include "BaseCommand.hpp"
 #include "FrameMeasurements.hpp"
 
-class BaseDrawer;
-class SceneManager;
+class QGraphicsScene;
 
 class SceneCommand : public BaseCommand
 {
@@ -17,84 +16,86 @@ class SceneCommand : public BaseCommand
 
 class InitSceneCommand : public SceneCommand
 {
-    public:
-        InitSceneCommand();
-        virtual ~InitSceneCommand() override = default;
-
-        void execute() override;
-
     private:
-        using Action = void (SceneManager::*)();
-        Action m_action;
+        void dispatch(const Facade &facade) override;
 };
 
 class DrawSceneCommand : public SceneCommand
 {
-    public:
-        void execute() override;
+    private:
+        void dispatch(const Facade &facade) override;
 };
 
 class SetDrawerCommand final : public SceneCommand
 {
 public:
-    explicit SetDrawerCommand(std::shared_ptr<BaseDrawer> drawer);
-    void execute() override;
+    explicit SetDrawerCommand(std::shared_ptr<QGraphicsScene> scene);
 
 private:
-    std::shared_ptr<BaseDrawer> m_drawer;
+    friend class Facade;
+
+    void dispatch(const Facade &facade) override;
+
+    std::shared_ptr<QGraphicsScene> m_scene;
 };
 
 class SetWireframeCommand final : public SceneCommand
 {
 public:
     explicit SetWireframeCommand(bool enabled) : m_enabled(enabled) {}
-    void execute() override;
 
 private:
+    friend class Facade;
+
+    void dispatch(const Facade &facade) override;
+
     bool m_enabled;
 };
 
 class MeasureSceneCommand final : public SceneCommand
 {
 public:
-    void execute() override;
     const FrameMeasurements &result() const noexcept { return m_result; }
 
 private:
+    friend class Facade;
+
+    void dispatch(const Facade &facade) override;
+
     FrameMeasurements m_result{};
 };
 
 class MeasureResolutionCommand final : public SceneCommand
 {
 public:
-    explicit MeasureResolutionCommand(std::shared_ptr<BaseDrawer> target);
-    void execute() override;
+    explicit MeasureResolutionCommand(FrameSize size) : m_size(size) {}
     const FrameMeasurements &result() const noexcept { return m_result; }
 
 private:
-    std::shared_ptr<BaseDrawer> m_target;
+    friend class Facade;
+
+    void dispatch(const Facade &facade) override;
+
+    FrameSize m_size;
     FrameMeasurements m_result{};
 };
 
 class ClearSceneCommand : public SceneCommand
 {
-    public:
-        ClearSceneCommand();
-        virtual ~ClearSceneCommand() override = default;
-
-        void execute() override;
-
     private:
-        using Action = void (SceneManager::*)();
-        Action m_action;
+        void dispatch(const Facade &facade) override;
 };
+
 class SetLightCommand final : public SceneCommand
 {
 public:
     explicit SetLightCommand(PointLight light) : m_light(light) {}
-    void execute() override;
 
 private:
+    friend class Facade;
+
+    void dispatch(const Facade &facade) override;
+
     PointLight m_light;
 };
 
@@ -102,9 +103,12 @@ class RotateCompositionCommand final : public SceneCommand
 {
 public:
     RotateCompositionCommand(double pitch, double yaw) : m_pitch(pitch), m_yaw(yaw) {}
-    void execute() override;
 
 private:
+    friend class Facade;
+
+    void dispatch(const Facade &facade) override;
+
     double m_pitch;
     double m_yaw;
 };

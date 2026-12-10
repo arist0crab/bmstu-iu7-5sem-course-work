@@ -2,8 +2,6 @@
 
 #include "CameraCommand.hpp"
 #include "ObjectCommand.hpp"
-#include "QtDrawer.hpp"
-#include "QtDrawerFactory.hpp"
 #include "SceneCommand.hpp"
 
 #include <QCheckBox>
@@ -14,6 +12,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QFrame>
+#include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QLabel>
 #include <QListWidget>
@@ -441,7 +440,7 @@ void MainWindow::buildInterface()
     m_scene = std::make_shared<QGraphicsScene>();
     m_view->setScene(m_scene.get());
     m_view->viewport()->installEventFilter(this);
-    SetDrawerCommand setDrawer(QtDrawerFactory(m_scene).createDrawer());
+    SetDrawerCommand setDrawer(m_scene);
     m_facade.execute(setDrawer);
 
     m_redraw = new QTimer(this);
@@ -863,7 +862,7 @@ void MainWindow::measureResolutions()
         QString path;
         for (const auto size : sizes)
         {
-            MeasureResolutionCommand command(std::make_shared<QtDrawer>(size.width, size.height));
+            MeasureResolutionCommand command(size);
             m_facade.execute(command);
             path = appendMeasurements(command.result());
         }

@@ -1,17 +1,18 @@
 #include "LoadCommand.hpp"
-#include "LoadManager.hpp"
+#include "Facade.hpp"
 
+LoadMatrixModelCommand::LoadMatrixModelCommand(const std::string &filename)
+    : m_filename(filename) {}
 
-LoadMatrixModelCommand::LoadMatrixModelCommand(const std::string &filename) : m_filename(filename), m_action(&LoadManager::load) {}
+LoadListModelCommand::LoadListModelCommand(const std::string &filename)
+    : m_filename(filename) {}
 
-void LoadMatrixModelCommand::execute()
+void LoadMatrixModelCommand::dispatch(const Facade &facade)
 {
-    ((*m_loadManager).*m_action)(m_filename, "matrix");
+    facade.execute(*this);
 }
 
-LoadListModelCommand::LoadListModelCommand(const std::string &filename) : m_filename(filename), m_action(&LoadManager::load) {}
-
-void LoadListModelCommand::execute()
+void LoadListModelCommand::dispatch(const Facade &facade)
 {
-    ((*m_loadManager).*m_action)(m_filename, "list");
+    facade.execute(*this);
 }

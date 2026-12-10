@@ -2,7 +2,6 @@
 
 #include <string>
 #include "BaseCommand.hpp"
-#include "BaseObject.hpp"
 
 class LoadCommand : public BaseCommand
 {
@@ -17,11 +16,11 @@ class LoadMatrixModelCommand : public LoadCommand
         LoadMatrixModelCommand(const std::string &filename);
         virtual ~LoadMatrixModelCommand() override = default;
 
-        void execute() override;
-
     private:
-        using Action = std::shared_ptr<BaseObject> (LoadManager::*)(const std::string &, const std::string &);
-        Action m_action;
+        friend class Facade;
+
+        void dispatch(const Facade &facade) override;
+
         std::string m_filename;
 };
 
@@ -31,10 +30,10 @@ class LoadListModelCommand : public LoadCommand
         LoadListModelCommand(const std::string &filename);
         virtual ~LoadListModelCommand() override = default;
 
-        void execute() override;
-
     private:
-        using Action = std::shared_ptr<BaseObject> (LoadManager::*)(const std::string &, const std::string &);
-        Action m_action;
+        friend class Facade;
+
+        void dispatch(const Facade &facade) override;
+
         std::string m_filename;
 };

@@ -1,50 +1,44 @@
 #include "CameraCommand.hpp"
-#include "CameraManager.hpp"
-#include <numbers>
+#include "Facade.hpp"
 
+RemoveCameraCommand::RemoveCameraCommand(size_t id)
+    : m_id(id) {}
 
-AddDefaultCameraCommand::AddDefaultCameraCommand() : m_action(&CameraManager::addDefaultCamera) {}
+SetActiveCameraCommand::SetActiveCameraCommand(size_t id)
+    : m_id(id) {}
 
-void AddDefaultCameraCommand::execute()
+MoveCameraCommand::MoveCameraCommand(size_t id, double dx, double dy, double dz)
+    : m_id(id), m_dx(dx), m_dy(dy), m_dz(dz) {}
+
+RotateCameraCommand::RotateCameraCommand(size_t id, double ax, double ay, double az)
+    : m_id(id), m_ax(ax), m_ay(ay), m_az(az) {}
+
+void AddDefaultCameraCommand::dispatch(const Facade &facade)
 {
-    ((*m_cameraManager).*m_action)();
+    facade.execute(*this);
 }
 
-RemoveCameraCommand::RemoveCameraCommand(size_t id) : m_action(&CameraManager::removeCamera), m_id(id) {}
-
-void RemoveCameraCommand::execute()
+void RemoveCameraCommand::dispatch(const Facade &facade)
 {
-	((*m_cameraManager).*m_action)(m_id);
+    facade.execute(*this);
 }
 
-SetActiveCameraCommand::SetActiveCameraCommand(size_t id) : m_action(&CameraManager::setActiveCamera), m_id(id) {}
-
-void SetActiveCameraCommand::execute()
+void SetActiveCameraCommand::dispatch(const Facade &facade)
 {
-	((*m_cameraManager).*m_action)(m_id);
+    facade.execute(*this);
 }
 
-MoveCameraCommand::MoveCameraCommand(size_t id, double dx, double dy, double dz) : m_id(id), m_dx(dx), m_dy(dy), m_dz(dz) {}
-
-void MoveCameraCommand::execute()
+void MoveCameraCommand::dispatch(const Facade &facade)
 {
-	m_cameraManager->getCamera(m_id);
-    auto pose = m_cameraManager->pose();
-    pose.position += Vertex(m_dx, m_dy, m_dz);
-    m_cameraManager->setPose(pose);
+    facade.execute(*this);
 }
 
-RotateCameraCommand::RotateCameraCommand(size_t id, double ax, double ay, double az) : m_id(id), m_ax(ax), m_ay(ay), m_az(az) {}
-
-void RotateCameraCommand::execute()
+void RotateCameraCommand::dispatch(const Facade &facade)
 {
-	m_cameraManager->getCamera(m_id);
-    auto pose = m_cameraManager->pose();
-    constexpr double degrees = 180.0 / std::numbers::pi;
-    pose.rotation += Vertex(m_ax * degrees, m_ay * degrees, m_az * degrees);
-    m_cameraManager->setPose(pose);
+    facade.execute(*this);
 }
-void SetCameraPoseCommand::execute()
+
+void SetCameraPoseCommand::dispatch(const Facade &facade)
 {
-    m_cameraManager->setPose(m_pose);
+    facade.execute(*this);
 }

@@ -1,61 +1,52 @@
 #include "SceneCommand.hpp"
-#include "CameraManager.hpp"
-#include "DrawManager.hpp"
-#include "SceneManager.hpp"
+#include "Facade.hpp"
 
 #include <utility>
 
-InitSceneCommand::InitSceneCommand() : m_action(&SceneManager::initScene) {}
+SetDrawerCommand::SetDrawerCommand(std::shared_ptr<QGraphicsScene> scene)
+    : m_scene(std::move(scene)) {}
 
-void InitSceneCommand::execute()
+void InitSceneCommand::dispatch(const Facade &facade)
 {
-    ((*m_sceneManager).*m_action)();
+    facade.execute(*this);
 }
 
-void DrawSceneCommand::execute()
+void DrawSceneCommand::dispatch(const Facade &facade)
 {
-    m_drawManager->drawScene();
+    facade.execute(*this);
 }
 
-SetDrawerCommand::SetDrawerCommand(std::shared_ptr<BaseDrawer> drawer)
-    : m_drawer(std::move(drawer)) {}
-
-void SetDrawerCommand::execute()
+void SetDrawerCommand::dispatch(const Facade &facade)
 {
-    m_drawManager->setDrawer(m_drawer);
+    facade.execute(*this);
 }
 
-void SetWireframeCommand::execute()
+void SetWireframeCommand::dispatch(const Facade &facade)
 {
-    m_drawManager->setWireframe(m_enabled);
+    facade.execute(*this);
 }
 
-void MeasureSceneCommand::execute()
+void MeasureSceneCommand::dispatch(const Facade &facade)
 {
-    m_result = m_drawManager->measureScene();
+    facade.execute(*this);
 }
 
-MeasureResolutionCommand::MeasureResolutionCommand(std::shared_ptr<BaseDrawer> target)
-    : m_target(std::move(target)) {}
-
-void MeasureResolutionCommand::execute()
+void MeasureResolutionCommand::dispatch(const Facade &facade)
 {
-    m_result = m_drawManager->measureResolution(m_target);
+    facade.execute(*this);
 }
 
-ClearSceneCommand::ClearSceneCommand() : m_action(&SceneManager::clear) {}
-
-void ClearSceneCommand::execute()
+void ClearSceneCommand::dispatch(const Facade &facade)
 {
-    ((*m_sceneManager).*m_action)();
+    facade.execute(*this);
 }
 
-void SetLightCommand::execute()
+void SetLightCommand::dispatch(const Facade &facade)
 {
-    m_sceneManager->setLight(m_light);
+    facade.execute(*this);
 }
 
-void RotateCompositionCommand::execute()
+void RotateCompositionCommand::dispatch(const Facade &facade)
 {
-    m_sceneManager->rotateComposition(m_pitch, m_yaw);
+    facade.execute(*this);
 }

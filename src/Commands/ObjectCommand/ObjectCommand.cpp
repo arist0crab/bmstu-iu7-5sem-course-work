@@ -1,74 +1,68 @@
 #include "ObjectCommand.hpp"
-#include "SceneManager.hpp"
-#include "TransformManager.hpp"
+#include "Facade.hpp"
 
+AddObjectCommand::AddObjectCommand(std::shared_ptr<BaseObject> object)
+    : m_object(object) {}
 
-AddObjectCommand::AddObjectCommand(std::shared_ptr<BaseObject> object) : m_action(&SceneManager::addObject), m_object(object) {}
+RemoveObjectCommand::RemoveObjectCommand(size_t id)
+    : m_id(id) {}
 
-void AddObjectCommand::execute()
+MoveObjectCommand::MoveObjectCommand(size_t id, double dx, double dy, double dz)
+    : m_id(id), m_dx(dx), m_dy(dy), m_dz(dz) {}
+
+RotateObjectCommand::RotateObjectCommand(size_t id, double ax, double ay, double az)
+    : m_id(id), m_ax(ax), m_ay(ay), m_az(az) {}
+
+ScaleObjectCommand::ScaleObjectCommand(size_t id, double kx, double ky, double kz)
+    : m_id(id), m_kx(kx), m_ky(ky), m_kz(kz) {}
+
+SetCenterCommand::SetCenterCommand(size_t id, const Vertex &center)
+    : m_id(id), m_center(center) {}
+
+SurfaceObjectCommand::SurfaceObjectCommand(size_t id)
+    : m_id(id) {}
+
+void AddObjectCommand::dispatch(const Facade &facade)
 {
-	((*m_sceneManager).*m_action)(m_object);
+    facade.execute(*this);
 }
 
-RemoveObjectCommand::RemoveObjectCommand(size_t id) : m_action(&SceneManager::removeObject), m_id(id) {}
-
-void RemoveObjectCommand::execute()
+void RemoveObjectCommand::dispatch(const Facade &facade)
 {
-	((*m_sceneManager).*m_action)(m_id);
+    facade.execute(*this);
 }
 
-MoveObjectCommand::MoveObjectCommand(size_t id, double dx, double dy, double dz) : m_action(&TransformManager::moveObject), m_id(id), m_dx(dx), m_dy(dy), m_dz(dz) {}
-
-void MoveObjectCommand::execute()
+void MoveObjectCommand::dispatch(const Facade &facade)
 {
-	((*m_transformManager).*m_action)(m_id, m_dx, m_dy, m_dz);
+    facade.execute(*this);
 }
 
-RotateObjectCommand::RotateObjectCommand(size_t id, double ax, double ay, double az) : m_action(&TransformManager::rotateObject), m_id(id), m_ax(ax), m_ay(ay), m_az(az) {}
-
-void RotateObjectCommand::execute()
+void RotateObjectCommand::dispatch(const Facade &facade)
 {
-	((*m_transformManager).*m_action)(m_id, m_ax, m_ay, m_az);
+    facade.execute(*this);
 }
 
-ScaleObjectCommand::ScaleObjectCommand(size_t id, double kx, double ky, double kz) : m_action(&TransformManager::scaleObject), m_id(id), m_kx(kx), m_ky(ky), m_kz(kz) {}
-
-void ScaleObjectCommand::execute()
+void ScaleObjectCommand::dispatch(const Facade &facade)
 {
-	((*m_transformManager).*m_action)(m_id, m_kx, m_ky, m_kz);
+    facade.execute(*this);
 }
 
-SetCenterCommand::SetCenterCommand(size_t id, const Vertex &center) : m_action(&SceneManager::setCenter), m_id(id), m_center(center) {}
-
-void SetCenterCommand::execute()
+void SetCenterCommand::dispatch(const Facade &facade)
 {
-	((*m_sceneManager).*m_action)(m_id, m_center);
+    facade.execute(*this);
 }
 
-SurfaceObjectCommand::SurfaceObjectCommand(size_t id) : m_action(&SceneManager::toSurface), m_id(id) {}
-
-void SurfaceObjectCommand::execute()
+void SurfaceObjectCommand::dispatch(const Facade &facade)
 {
-	((*m_sceneManager).*m_action)(m_id);
+    facade.execute(*this);
 }
 
-void EditPrimitiveCommand::execute()
+void EditPrimitiveCommand::dispatch(const Facade &facade)
 {
-    if (m_id)
-        m_sceneManager->updatePrimitive(*m_id, m_settings);
-    else
-        m_sceneManager->addPrimitive(m_settings);
+    facade.execute(*this);
 }
 
-void GetPrimitiveSettingsCommand::execute()
+void GetPrimitiveSettingsCommand::dispatch(const Facade &facade)
 {
-    const auto primitive = std::dynamic_pointer_cast<PrimitiveModel>(m_sceneManager->getObject(m_id));
-    if (!primitive)
-    {
-        m_result.reset();
-        return;
-    }
-
-    m_result = primitive->settings();
-    m_result->position = primitive->getCenter();
+    facade.execute(*this);
 }
